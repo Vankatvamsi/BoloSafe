@@ -10,12 +10,14 @@ import LanguageSelector from './components/LanguageSelector';
 import EmergencyGuidance from './components/EmergencyGuidance';
 import { checkHealth } from './services/api';
 import { getUserPreferences, saveUserPreferences } from './utils/storage';
+import { getT } from './utils/translations';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('assistant');
   const [currentLanguage, setCurrentLanguage] = useState(() => {
     return getUserPreferences().language || 'en';
   });
+  const t = getT(currentLanguage);
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
   const [isEmergencyModalOpen, setIsEmergencyModalOpen] = useState(false);
   const [backendHealth, setBackendHealth] = useState(null);
@@ -48,7 +50,7 @@ export default function App() {
       {/* Backend Status Notification Strip if AI API key is not configured */}
       {backendHealth && !backendHealth.ai_key_configured && (
         <div className="bg-navy-900 border-b border-white/5 py-1 px-4 text-center text-[11px] text-slate-400">
-          <span className="text-cyan-400 font-semibold">BoloSafe Engine:</span> Local Cybersecurity Rule Engine Active (AI API Key Not Configured • 100% Free & Autonomous)
+          <span className="text-cyan-400 font-semibold">{t.engineBannerPrefix}</span> {t.engineBannerText}
         </div>
       )}
 
@@ -76,16 +78,19 @@ export default function App() {
         )}
 
         {activeTab === 'upi' && (
-          <UpiScamGuide />
+          <UpiScamGuide currentLanguage={currentLanguage} />
         )}
 
         {activeTab === 'dashboard' && (
-          <Dashboard />
+          <Dashboard currentLanguage={currentLanguage} />
         )}
       </main>
 
       {/* Footer */}
-      <Footer onOpenEmergency={() => setIsEmergencyModalOpen(true)} />
+      <Footer
+        currentLanguage={currentLanguage}
+        onOpenEmergency={() => setIsEmergencyModalOpen(true)}
+      />
 
       {/* Language Selection Modal */}
       <LanguageSelector
@@ -99,6 +104,7 @@ export default function App() {
       <EmergencyGuidance
         isOpen={isEmergencyModalOpen}
         onClose={() => setIsEmergencyModalOpen(false)}
+        currentLanguage={currentLanguage}
       />
 
     </div>

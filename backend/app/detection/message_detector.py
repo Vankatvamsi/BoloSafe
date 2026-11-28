@@ -8,7 +8,11 @@ lottery/prize baits, remote-desktop app installations, shortened links, and bank
 import re
 from typing import List, Tuple
 from app.models.schemas import RiskLevel, WarningSign, AnalysisResponse
-from app.detection.multilingual_helper import MULTILINGUAL_PATTERNS, get_localized_summary
+from app.detection.multilingual_helper import (
+    MULTILINGUAL_PATTERNS,
+    get_localized_summary,
+    localize_warning_sign,
+)
 
 # Known prominent institutions frequently impersonated in India
 IMPERSONATION_TARGETS = [
@@ -163,12 +167,13 @@ class MessageDetector:
         recommended_actions = self._build_recommendations(risk_level, warning_signs, detected_lang)
         safety_tips = self._build_safety_tips(warning_signs, detected_lang)
         summary = get_localized_summary(risk_level.value, detected_lang)
+        localized_warnings = [localize_warning_sign(ws, detected_lang) for ws in warning_signs]
 
         return AnalysisResponse(
             risk_level=risk_level,
             risk_score=final_score,
             summary=summary,
-            warning_signs=warning_signs,
+            warning_signs=localized_warnings,
             recommended_actions=recommended_actions,
             safety_tips=safety_tips,
             detected_language=detected_lang,

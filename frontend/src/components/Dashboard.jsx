@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { LayoutDashboard, ShieldCheck, ShieldAlert, AlertTriangle, Trash2, ArrowUpRight, Lock, EyeOff } from 'lucide-react';
+import { LayoutDashboard, ShieldCheck, ShieldAlert, AlertTriangle, Trash2, Lock, EyeOff } from 'lucide-react';
 import { getScanHistory, clearScanHistory } from '../utils/storage';
+import { getT } from '../utils/translations';
 import RiskBadge from './RiskBadge';
 
-export default function Dashboard({ onRescanMessage }) {
+export default function Dashboard({ currentLanguage = 'en' }) {
+  const t = getT(currentLanguage);
   const [history, setHistory] = useState([]);
 
   useEffect(() => {
@@ -11,7 +13,7 @@ export default function Dashboard({ onRescanMessage }) {
   }, []);
 
   const handleClear = () => {
-    if (confirm("Are you sure you want to clear your local scan history?")) {
+    if (confirm(t.dashClearConfirm)) {
       clearScanHistory();
       setHistory([]);
     }
@@ -24,52 +26,52 @@ export default function Dashboard({ onRescanMessage }) {
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 animate-fade-in">
-      
+
       {/* Overview Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        
+
         <div className="p-5 rounded-3xl bg-navy-900 border border-white/10 shadow-xl space-y-2">
           <div className="flex items-center justify-between text-slate-400 text-xs">
-            <span>Total Scans Performed</span>
+            <span>{t.dashTotalTitle}</span>
             <LayoutDashboard className="w-4 h-4 text-cyan-400" />
           </div>
           <div className="text-3xl font-extrabold text-white">
             {totalScans}
           </div>
-          <p className="text-[11px] text-slate-400">Stored privately in browser</p>
+          <p className="text-[11px] text-slate-400">{t.dashTotalSub}</p>
         </div>
 
         <div className="p-5 rounded-3xl bg-navy-900 border border-red-500/20 shadow-xl space-y-2">
           <div className="flex items-center justify-between text-red-400 text-xs">
-            <span>High Risk Threats</span>
+            <span>{t.dashHighTitle}</span>
             <ShieldAlert className="w-4 h-4" />
           </div>
           <div className="text-3xl font-extrabold text-red-400">
             {highRiskCount}
           </div>
-          <p className="text-[11px] text-red-300/80">Phishing & OTP scams flagged</p>
+          <p className="text-[11px] text-red-300/80">{t.dashHighSub}</p>
         </div>
 
         <div className="p-5 rounded-3xl bg-navy-900 border border-amber-500/20 shadow-xl space-y-2">
           <div className="flex items-center justify-between text-amber-400 text-xs">
-            <span>Suspicious Checks</span>
+            <span>{t.dashSuspTitle}</span>
             <AlertTriangle className="w-4 h-4" />
           </div>
           <div className="text-3xl font-extrabold text-amber-400">
             {suspiciousCount}
           </div>
-          <p className="text-[11px] text-amber-300/80">Required independent verification</p>
+          <p className="text-[11px] text-amber-300/80">{t.dashSuspSub}</p>
         </div>
 
         <div className="p-5 rounded-3xl bg-navy-900 border border-emerald-500/20 shadow-xl space-y-2">
           <div className="flex items-center justify-between text-emerald-400 text-xs">
-            <span>Clean / Low Risk</span>
+            <span>{t.dashLowTitle}</span>
             <ShieldCheck className="w-4 h-4" />
           </div>
           <div className="text-3xl font-extrabold text-emerald-400">
             {lowRiskCount}
           </div>
-          <p className="text-[11px] text-emerald-300/80">No obvious threats found</p>
+          <p className="text-[11px] text-emerald-300/80">{t.dashLowSub}</p>
         </div>
 
       </div>
@@ -78,20 +80,20 @@ export default function Dashboard({ onRescanMessage }) {
       <div className="p-4 sm:p-5 rounded-2xl bg-cyan-950/20 border border-cyan-500/20 flex items-start gap-3">
         <Lock className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
         <div className="space-y-1 text-xs sm:text-sm text-slate-300">
-          <span className="font-bold text-white">Privacy Guarantee:</span>
+          <span className="font-bold text-white">{t.dashPrivacyTitle}</span>
           <p className="leading-relaxed">
-            All analysis history is kept strictly in your local browser storage. BoloSafe does not collect personal identity information, phone numbers, or passwords. Numeric strings resembling OTPs or PINs are automatically redacted before logging.
+            {t.dashPrivacyBody}
           </p>
         </div>
       </div>
 
       {/* Scan History Table */}
       <div className="rounded-3xl bg-navy-900 border border-white/10 shadow-2xl p-6 sm:p-8 space-y-6">
-        
+
         <div className="flex items-center justify-between pb-4 border-b border-white/10">
           <div>
-            <h3 className="text-lg font-bold text-white">Recent Security Scans</h3>
-            <p className="text-xs text-slate-400">Review your past message and URL checks</p>
+            <h3 className="text-lg font-bold text-white">{t.dashRecentTitle}</h3>
+            <p className="text-xs text-slate-400">{t.dashRecentSub}</p>
           </div>
           {history.length > 0 && (
             <button
@@ -99,7 +101,7 @@ export default function Dashboard({ onRescanMessage }) {
               className="px-3.5 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-xs font-semibold flex items-center gap-1.5 transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Clear History</span>
+              <span>{t.clearHistory}</span>
             </button>
           )}
         </div>
@@ -107,8 +109,8 @@ export default function Dashboard({ onRescanMessage }) {
         {history.length === 0 ? (
           <div className="py-12 text-center space-y-2">
             <EyeOff className="w-10 h-10 text-slate-500 mx-auto" />
-            <p className="text-sm font-semibold text-slate-400">No scan history recorded yet</p>
-            <p className="text-xs text-slate-500">Scan messages or website URLs to see your security logs here.</p>
+            <p className="text-sm font-semibold text-slate-400">{t.dashEmptyTitle}</p>
+            <p className="text-xs text-slate-500">{t.dashEmptySub}</p>
           </div>
         ) : (
           <div className="divide-y divide-white/5 overflow-x-auto">
@@ -116,7 +118,7 @@ export default function Dashboard({ onRescanMessage }) {
               <div key={item.id} className="py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div className="space-y-1 max-w-xl">
                   <div className="flex items-center gap-2">
-                    <RiskBadge level={item.risk_level} score={item.risk_score} />
+                    <RiskBadge level={item.risk_level} score={item.risk_score} currentLanguage={currentLanguage} />
                     <span className="text-[10px] font-mono text-slate-400 uppercase">
                       {item.type}
                     </span>

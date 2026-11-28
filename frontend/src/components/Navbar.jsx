@@ -31,10 +31,10 @@ export default function Navbar({ activeTab, setActiveTab, currentLanguage, onOpe
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-2xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-100 to-cyan-300 bg-clip-text text-transparent">
-                  BoloSafe
+                  {t.appName}
                 </span>
                 <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
-                  AI Shield
+                  {t.aiShieldBadge}
                 </span>
               </div>
               <p className="text-xs text-slate-400 hidden sm:block">
@@ -71,7 +71,7 @@ export default function Navbar({ activeTab, setActiveTab, currentLanguage, onOpe
             <button
               onClick={onOpenLanguageModal}
               className="flex items-center gap-2 px-3 py-2 rounded-xl bg-navy-900 hover:bg-navy-850 border border-white/10 text-slate-200 text-xs font-medium hover:border-cyan-500/50 transition-all duration-200"
-              title="Change Language"
+              title={t.changeLanguageTitle}
             >
               <Languages className="w-4 h-4 text-cyan-400" />
               <span className="font-semibold">{currentLangObj.native}</span>
@@ -82,10 +82,10 @@ export default function Navbar({ activeTab, setActiveTab, currentLanguage, onOpe
             <button
               onClick={onOpenEmergency}
               className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-xs font-bold shadow-lg shadow-red-500/10 hover:shadow-red-500/20 transition-all duration-200"
-              title="Cybercrime Helpline 1930"
+              title={t.helplineTitle}
             >
               <PhoneCall className="w-4 h-4 text-red-400 animate-bounce" />
-              <span className="hidden sm:inline">Helpline</span>
+              <span className="hidden sm:inline">{t.helplineLabel}</span>
               <span className="bg-red-500 text-white px-1.5 py-0.5 rounded text-[10px]">1930</span>
             </button>
           </div>

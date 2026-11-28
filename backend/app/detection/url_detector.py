@@ -10,7 +10,12 @@ import re
 from urllib.parse import urlparse
 from typing import List, Tuple
 from app.models.schemas import RiskLevel, WarningSign, AnalysisResponse
-from app.detection.multilingual_helper import get_localized_summary
+from app.detection.multilingual_helper import (
+    get_localized_summary,
+    localize_warning_sign,
+    get_localized_url_recommendations,
+    get_localized_url_tips,
+)
 
 KNOWN_BRAND_TARGETS = [
     ("sbi", "State Bank of India (onlinesbi.sbi / sbi.co.in)"),
@@ -212,52 +217,84 @@ class UrlDetector:
             risk_level = RiskLevel.LOW
             final_score = max(5, final_score)
 
-        recommended_actions = self._build_recommendations(risk_level, domain)
-        safety_tips = [
-            "CRITICAL: An HTTPS padlock ONLY means the connection is encrypted, NOT that the website is trustworthy. Over 80% of modern phishing sites use HTTPS.",
-            "Never open suspicious links directly. Bookmark your genuine bank and government portals.",
-            "Official Indian government sites always end in '.gov.in' or '.nic.in'."
-        ]
+        lang = (user_language or "en").split("-")[0].lower()
+        recommended_actions = (
+            get_localized_url_recommendations(risk_level.value, lang)
+            or self._build_recommendations(risk_level, domain)
+        )
+        safety_tips = get_localized_url_tips(lang)
 
-        summary = get_localized_summary(risk_level.value, user_language)
+        summary = get_localized_summary(risk_level.value, lang)
         if risk_level == RiskLevel.LOW:
-            summary += " Note: No obvious suspicious indicators were identified. This does not guarantee that the site is completely safe."
+            if lang == "hi":
+                summary += " नोट: कोई स्पष्ट संदिग्ध संकेत नहीं मिला, लेकिन यह वेबसाइट के 100% सुरक्षित होने की गारंटी नहीं है।"
+            elif lang == "te":
+                summary += " గమనిక: స్పష్టమైన అనుమానాస్పద సంకేతాలు కనిపించలేదు, కానీ ఇది సైట్ 100% సురక్షితమని హామీ కాదు."
+            else:
+                summary += " Note: No obvious suspicious indicators were identified. This does not guarantee that the site is completely safe."
+
+        localized_warnings = [localize_warning_sign(ws, lang) for ws in warning_signs]
 
         return AnalysisResponse(
             risk_level=risk_level,
             risk_score=final_score,
             summary=summary,
-            warning_signs=warning_signs,
+            warning_signs=localized_warnings,
             recommended_actions=recommended_actions,
             safety_tips=safety_tips,
-            detected_language=user_language,
+            detected_language=lang,
             ai_enhanced=False,
             ai_status_message="Evaluated using BoloSafe Structural URL Engine",
             raw_input=raw_url
         )
 
     def _invalid_url_response(self, raw_url: str, user_language: str) -> AnalysisResponse:
+        lang = (user_language or "en").split("-")[0].lower()
+        summary = (
+            "अमान्य या गलत URL संरचना। अत्यधिक सावधानी बरतें क्योंकि ऐसे लिंक ब्राउज़र की खामियों का फायदा उठा सकते हैं।"
+            if lang == "hi"
+            else (
+                "చెల్లని లేదా తప్పు URL నిర్మాణం. ఇలాంటి లింక్‌లు ప్రమాదకరం కావచ్చని జాగ్రత్త వహించండి."
+                if lang == "te"
+                else "Invalid or malformed URL structure. Exercise extreme caution as malformed links may exploit browser parsing quirks."
+            )
+        )
+        recs = (
+            ["इस अमान्य पते पर क्लिक करने या जाने का प्रयास न करें।", "मूल संदेश या स्रोत की दोबारा जांच करें।"]
+            if lang == "hi"
+            else (
+                ["ఈ తప్పుగా ఉన్న చిరునామాపై క్లిక్ చేయవద్దు.", "అసలు సందేశాన్ని మళ్లీ తనిఖీ చేయండి."]
+                if lang == "te"
+                else ["Do not attempt to click or visit this malformed address.", "Copy and re-check the original text source."]
+            )
+        )
+        tips = (
+            ["अमान्य URL का उपयोग अक्सर धोखाधड़ी वाले हमलों में किया जाता है।"]
+            if lang == "hi"
+            else (
+                ["చెల్లని URLలు తరచుగా మభ్యపెట్టే దాడులలో ఉపయోగించబడతాయి."]
+                if lang == "te"
+                else ["Malformed URLs are often used in obfuscated attacks."]
+            )
+        )
+        ws = localize_warning_sign(
+            WarningSign(
+                category="Malformed Link",
+                severity="High",
+                indicator="Invalid URL Format",
+                explanation="Could not parse a valid domain from the provided input.",
+                evidence=raw_url
+            ),
+            lang,
+        )
         return AnalysisResponse(
             risk_level=RiskLevel.SUSPICIOUS,
             risk_score=50,
-            summary="Invalid or malformed URL structure. Exercise extreme caution as malformed links may exploit browser parsing quirks.",
-            warning_signs=[
-                WarningSign(
-                    category="Malformed Link",
-                    severity="High",
-                    indicator="Invalid URL Format",
-                    explanation="Could not parse a valid domain from the provided input.",
-                    evidence=raw_url
-                )
-            ],
-            recommended_actions=[
-                "Do not attempt to click or visit this malformed address.",
-                "Copy and re-check the original text source."
-            ],
-            safety_tips=[
-                "Malformed URLs are often used in obfuscated attacks."
-            ],
-            detected_language=user_language,
+            summary=summary,
+            warning_signs=[ws],
+            recommended_actions=recs,
+            safety_tips=tips,
+            detected_language=lang,
             ai_enhanced=False,
             ai_status_message="BoloSafe Structural URL Engine",
             raw_input=raw_url

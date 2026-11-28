@@ -1,42 +1,25 @@
 import React, { useState } from 'react';
-import { Globe, Search, AlertCircle, ShieldAlert, CheckCircle2, ExternalLink, Sparkles, Volume2, Info, RefreshCw } from 'lucide-react';
+import { Globe, Search, AlertCircle, Sparkles, Volume2, Info, RefreshCw } from 'lucide-react';
 import { analyzeUrl } from '../services/api';
 import { useSpeech } from '../hooks/useSpeech';
 import { saveScanResult } from '../utils/storage';
-import { getT, LANGUAGES } from '../utils/translations';
+import { getT } from '../utils/translations';
 import RiskBadge from './RiskBadge';
 
 export default function UrlScanner({ currentLanguage, onScanComplete }) {
   const t = getT(currentLanguage);
-  const langObj = LANGUAGES.find(l => l.code === currentLanguage) || LANGUAGES[0];
-  const { speak } = useSpeech(currentLanguage);
+  const { speak, ttsError } = useSpeech(currentLanguage);
 
   const [urlInput, setUrlInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
 
-  const DEMO_URLS = [
-    {
-      title: "Lookalike SBI Phishing",
-      url: "http://sbi-kyc-verification.xyz/login.php?update=pan",
-      badge: "High Risk"
-    },
-    {
-      title: "Raw IP Host Scam",
-      url: "http://192.168.1.100/paytm-cashback/claim.php",
-      badge: "High Risk"
-    },
-    {
-      title: "URL Shortener Mask",
-      url: "https://bit.ly/3xPanCardUpdate",
-      badge: "Suspicious"
-    },
-    {
-      title: "Legitimate Bank Domain",
-      url: "https://www.onlinesbi.sbi",
-      badge: "Low Risk"
-    }
-  ];
+  const severityLabel = (sev) => {
+    if (sev === 'Critical') return t.sevCritical;
+    if (sev === 'High') return t.sevHigh;
+    if (sev === 'Medium') return t.sevMedium;
+    return t.sevLow;
+  };
 
   const handleScan = async (overrideUrl) => {
     const target = overrideUrl || urlInput;
@@ -57,20 +40,20 @@ export default function UrlScanner({ currentLanguage, onScanComplete }) {
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 animate-fade-in">
-      
+
       {/* Header Banner */}
       <div className="p-6 sm:p-8 rounded-3xl bg-navy-900 border border-white/10 shadow-2xl relative overflow-hidden">
         <div className="absolute top-0 right-0 w-72 h-72 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="relative z-10">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-400 text-xs font-semibold mb-2">
             <Globe className="w-3.5 h-3.5" />
-            <span>Domain & URL Security Inspector</span>
+            <span>{t.urlBadge}</span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            Suspicious URL & Website Scanner
+            {t.urlTitle}
           </h2>
           <p className="text-slate-400 text-xs sm:text-sm mt-1">
-            Check website links for deceptive domains, typosquatting lookalikes, raw IP hosts, and phishing parameters.
+            {t.urlSubtitle}
           </p>
         </div>
 
@@ -78,33 +61,35 @@ export default function UrlScanner({ currentLanguage, onScanComplete }) {
         <div className="mt-6 pt-6 border-t border-white/10">
           <div className="flex items-center gap-2 mb-3 text-xs text-slate-400">
             <Sparkles className="w-4 h-4 text-cyan-400" />
-            <span className="font-semibold text-slate-300">Try Phishing Test Links:</span>
+            <span className="font-semibold text-slate-300">{t.urlTryLinks}</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {DEMO_URLS.map((u, i) => (
-              <button
-                key={i}
-                onClick={() => {
-                  setUrlInput(u.url);
-                  handleScan(u.url);
-                }}
-                className="p-3 rounded-xl bg-navy-850/80 hover:bg-navy-800 border border-white/5 hover:border-cyan-500/30 text-left transition-all group"
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-bold text-white group-hover:text-cyan-400 transition-colors">
-                    {u.title}
-                  </span>
-                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                    u.badge === 'High Risk' ? 'bg-red-500/20 text-red-400' : (u.badge === 'Suspicious' ? 'bg-amber-500/20 text-amber-400' : 'bg-emerald-500/20 text-emerald-400')
-                  }`}>
-                    {u.badge}
-                  </span>
-                </div>
-                <p className="text-[11px] font-mono text-slate-400 mt-1 truncate">
-                  {u.url}
-                </p>
-              </button>
-            ))}
+            {t.urlDemoLinks.map((u, i) => {
+              const badgeClass =
+                i <= 1 ? 'bg-red-500/20 text-red-400' : i === 2 ? 'bg-amber-500/20 text-amber-400' : 'bg-emerald-500/20 text-emerald-400';
+              return (
+                <button
+                  key={i}
+                  onClick={() => {
+                    setUrlInput(u.url);
+                    handleScan(u.url);
+                  }}
+                  className="p-3 rounded-xl bg-navy-850/80 hover:bg-navy-800 border border-white/5 hover:border-cyan-500/30 text-left transition-all group"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-bold text-white group-hover:text-cyan-400 transition-colors">
+                      {u.title}
+                    </span>
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${badgeClass}`}>
+                      {u.badge}
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-mono text-slate-400 mt-1 truncate">
+                    {u.url}
+                  </p>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -125,29 +110,33 @@ export default function UrlScanner({ currentLanguage, onScanComplete }) {
             className="absolute right-2.5 top-1/2 -translate-y-1/2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-cyan-500/20 disabled:opacity-40 transition-all hover:scale-105"
           >
             {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-            <span>Analyze</span>
+            <span>{t.analyze}</span>
           </button>
         </div>
 
         <div className="flex items-center gap-2 text-xs text-amber-400/90 bg-amber-500/10 border border-amber-500/20 p-3 rounded-xl">
           <Info className="w-4 h-4 shrink-0 text-amber-400" />
-          <span>
-            Safety Guarantee Notice: We NEVER visit or open suspicious links. BoloSafe performs non-intrusive structural inspection safely inside the sandbox.
-          </span>
+          <span>{t.urlSafetyNotice}</span>
         </div>
       </div>
 
       {/* URL Scan Result */}
       {result && (
         <div className="p-6 sm:p-8 rounded-3xl bg-navy-900 border border-white/10 shadow-2xl space-y-6 animate-slide-up">
-          
+
+          {ttsError && (
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs text-amber-200">
+              {ttsError}
+            </div>
+          )}
+
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-white/10">
             <div className="space-y-1">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                URL Threat Assessment
+                {t.urlVerdictTitle}
               </span>
               <div className="flex items-center gap-3">
-                <RiskBadge level={result.risk_level} score={result.risk_score} />
+                <RiskBadge level={result.risk_level} score={result.risk_score} currentLanguage={currentLanguage} />
                 <span className="text-xs text-slate-400 font-mono">
                   {result.ai_status_message}
                 </span>
@@ -159,13 +148,13 @@ export default function UrlScanner({ currentLanguage, onScanComplete }) {
               className="px-3.5 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 text-xs font-semibold flex items-center gap-1.5 transition-colors"
             >
               <Volume2 className="w-3.5 h-3.5" />
-              <span>Listen Summary</span>
+              <span>{t.urlListenSummary}</span>
             </button>
           </div>
 
           <div className="p-4 rounded-2xl bg-navy-850 border border-white/5 space-y-1.5">
             <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-400">
-              Verdict & Explanation
+              {t.urlExplanationTitle}
             </h4>
             <p className="text-slate-200 text-sm leading-relaxed">
               {result.summary}
@@ -177,7 +166,7 @@ export default function UrlScanner({ currentLanguage, onScanComplete }) {
             <div className="space-y-3">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-amber-400" />
-                <span>Domain Threat Indicators ({result.warning_signs.length})</span>
+                <span>{t.urlIndicatorsTitle} ({result.warning_signs.length})</span>
               </h4>
               <div className="grid grid-cols-1 gap-2.5">
                 {result.warning_signs.map((w, idx) => (
@@ -190,7 +179,7 @@ export default function UrlScanner({ currentLanguage, onScanComplete }) {
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-white">{w.indicator}</span>
                         <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-red-500/20 text-red-300">
-                          {w.severity}
+                          {severityLabel(w.severity)}
                         </span>
                       </div>
                       <p className="text-xs text-slate-300 leading-relaxed">
@@ -206,16 +195,21 @@ export default function UrlScanner({ currentLanguage, onScanComplete }) {
           {/* Golden Rules & HTTPS Education */}
           <div className="p-4 sm:p-5 rounded-2xl bg-navy-850 border border-cyan-500/20 space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
-              Critical Cybersecurity Fact: HTTPS ≠ Safe
+              {t.urlHttpsFactTitle}
             </h4>
             <ul className="space-y-2 text-xs sm:text-sm text-slate-300">
               <li className="flex items-start gap-2">
                 <span className="text-cyan-400 font-bold">•</span>
-                <span>An HTTPS padlock only proves encryption between your browser and the website, NOT that the website owner is genuine. Scammers routinely obtain free SSL certificates.</span>
+                <span>{t.urlHttpsBullet1}</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-cyan-400 font-bold">•</span>
-                <span>Official Indian Government websites end strictly in <code className="text-cyan-300 font-mono">.gov.in</code> or <code className="text-cyan-300 font-mono">.nic.in</code>.</span>
+                <span>
+                  {t.urlHttpsBullet2Prefix}{' '}
+                  <code className="text-cyan-300 font-mono">.gov.in</code>{' '}
+                  {t.urlHttpsBullet2Or}{' '}
+                  <code className="text-cyan-300 font-mono">.nic.in</code>.
+                </span>
               </li>
             </ul>
           </div>
