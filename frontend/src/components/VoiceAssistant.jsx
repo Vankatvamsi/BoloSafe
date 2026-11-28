@@ -11,11 +11,7 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
   const { 
     micState, 
     micError,
-    sttMode,
-    sttEngine,
-    sttNotice,
     whisperStatus,
-    switchSttMode,
     isListening, 
     isProcessing,
     isSpeaking, 
@@ -226,20 +222,6 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
           </div>
 
           <div className="flex items-center gap-2">
-            {/* STT Engine Mode Selector */}
-            <div className="hidden sm:flex items-center gap-1.5 bg-navy-900 border border-white/10 rounded-xl px-2 py-1 text-[10px]">
-              <span className="text-slate-400">STT:</span>
-              <select
-                value={sttMode}
-                onChange={(e) => switchSttMode(e.target.value)}
-                className="bg-transparent text-cyan-300 font-semibold focus:outline-none cursor-pointer"
-                title="Choose Speech-to-Text engine (Auto falls back to Local Whisper if Google STT is unreachable)"
-              >
-                <option value="auto" className="bg-navy-900 text-white">Auto (Smart Fallback)</option>
-                <option value="whisper" className="bg-navy-900 text-white">Local Whisper (Offline)</option>
-                <option value="browser" className="bg-navy-900 text-white">Browser Speech API</option>
-              </select>
-            </div>
             {isSpeaking && (
               <button
                 onClick={stopSpeaking}
@@ -253,21 +235,23 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
           </div>
         </div>
 
-        {/* Browser Speech API Fallback Alert */}
+        {/* Browser Recording Fallback Alert */}
         {!speechSupported && (
           <div className="mx-6 mt-4 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs text-amber-300">
             <Info className="w-4 h-4 shrink-0 text-amber-400" />
             <span>
-              <strong>Speech Recognition Notice:</strong> Voice input is not supported in this browser. Please use Google Chrome, Microsoft Edge, or type your query in the input box below.
+              <strong>Microphone Notice:</strong> Audio recording is not supported in this browser. Please use Google Chrome, Microsoft Edge, or type your query in the input box below.
             </span>
           </div>
         )}
 
-        {/* STT Engine Info / Auto-Fallback Notice */}
-        {sttNotice && micState !== 'error' && (
-          <div className="mx-6 mt-4 p-2.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/25 flex items-center gap-2 text-xs text-cyan-200">
-            <Info className="w-4 h-4 shrink-0 text-cyan-400" />
-            <span>{sttNotice}</span>
+        {/* Whisper Backend Unavailable Notice */}
+        {whisperStatus.available === false && micState !== 'error' && (
+          <div className="mx-6 mt-4 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs text-amber-300">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
+            <span>
+              <strong>Local Whisper Status:</strong> {whisperStatus.error || 'Local Whisper is loading or unavailable. Manual text input is ready.'}
+            </span>
           </div>
         )}
 
@@ -278,22 +262,12 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
               <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
               <span>{micError}</span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {sttMode !== 'whisper' && (
-                <button
-                  onClick={() => switchSttMode('whisper')}
-                  className="text-[10px] font-bold px-2.5 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/30"
-                >
-                  Use Local Whisper
-                </button>
-              )}
-              <button
-                onClick={() => handleMicToggle()}
-                className="text-[10px] font-bold px-2.5 py-1 rounded bg-red-500/20 hover:bg-red-500/30 text-white"
-              >
-                Retry Mic
-              </button>
-            </div>
+            <button
+              onClick={() => handleMicToggle()}
+              className="text-[10px] font-bold px-2.5 py-1 rounded bg-red-500/20 hover:bg-red-500/30 text-white shrink-0"
+            >
+              Retry Mic
+            </button>
           </div>
         )}
 
@@ -398,8 +372,8 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
                       </span>
                       <span className="text-[10px] text-slate-400">
                         {audioVolume > 3
-                          ? `Voice detected (Vol: ${audioVolume}%) — transcribing…`
-                          : `Mic active — silent (Vol: ${audioVolume}%)`}
+                          ? `Voice detected (Vol: ${audioVolume}%) — click Stop Recording when done`
+                          : `Recording — silent (Vol: ${audioVolume}%)`}
                       </span>
                     </div>
                     <span className="text-xs text-cyan-200 font-medium">
@@ -414,22 +388,9 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
                   onClick={stopListening}
                   className="text-xs font-bold text-white px-3.5 py-1.5 rounded-lg bg-red-500 hover:bg-red-400 shadow-md shadow-red-500/20 transition-all shrink-0"
                 >
-                  Stop
+                  Stop Recording
                 </button>
               </div>
-
-              {/* STT Engine status notice — shown only when recognition is active */}
-              <div className="px-3 py-1.5 rounded-lg bg-navy-950/60 border border-white/5 flex items-center justify-between gap-2">
-                <span className="text-[10px] text-slate-400">
-                  {sttEngine === 'whisper'
-                    ? '🎙️ Local Whisper Mode: Recording audio locally. Click Stop when finished speaking to transcribe.'
-                    : '🌐 Browser Speech API: Streaming to browser STT (auto-switches to Local Whisper on network error).'}
-                </span>
-                <span className="text-[10px] text-cyan-400 font-mono shrink-0">
-                  {sttEngine === 'whisper' ? 'faster-whisper' : langObj.bcp47}
-                </span>
-              </div>
-
             </div>
           )}
 
@@ -437,7 +398,7 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
           {isProcessing && (
             <div className="mb-3 p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center gap-2.5 text-xs text-cyan-200">
               <Loader2 className="w-4 h-4 animate-spin text-cyan-400 shrink-0" />
-              <span>Transcribing your speech locally with Whisper ({langObj.native})…</span>
+              <span>Transcribing your speech locally ({langObj.native})…</span>
             </div>
           )}
 

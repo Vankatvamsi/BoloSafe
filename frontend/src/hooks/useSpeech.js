@@ -1,25 +1,15 @@
 /**
- * useSpeech.js — BoloSafe Dual-Mode Speech Hook
+ * useSpeech.js — BoloSafe Local Whisper Speech Hook
  *
- * Architecture:
- *   Mode 1: Browser Web Speech API (fast, streaming interim results, requires Google STT network)
- *   Mode 2: Local Whisper Backend (MediaRecorder -> WAV -> POST /api/transcribe -> faster-whisper)
+ * Pipeline:
+ *   Microphone -> MediaRecorder -> Browser WAV Encoder (16 kHz Mono PCM)
+ *     -> POST /api/transcribe (Local faster-whisper) -> Transcript
  *
- * Key Reliability Fixes:
- *   1. NO INFINITE RESTART LOOP ON NETWORK ERROR:
- *      When Chrome's SpeechRecognition fires `onerror: network`, we immediately abort
- *      the browser recognition loop (never endlessly restarting on `onend`).
- *      In 'auto' mode, it automatically falls back to Local Whisper recording.
- *      In 'browser' mode (or if backend Whisper is unavailable), it stops cleanly
- *      with `micState = 'error'` and provides manual Retry / Switch options.
- *   2. REAL WEB AUDIO API WAVEFORM:
- *      Both modes drive `audioFrequencies` and `audioVolume` from `AnalyserNode.getByteFrequencyData()`
- *      connected to the genuine microphone MediaStream. Silent = flat 3px bars.
- *   3. CLEANUP & RESOURCE RELEASE:
- *      Stopping the mic always stops MediaStream tracks, closes AudioContext, cancels
- *      animation frames, and clears timers.
- *   4. LANGUAGE SUPPORT:
- *      Uses valid BCP-47 codes for Web Speech API and ISO 639-1 for Whisper.
+ * Features:
+ *   - 100% Local Whisper STT (zero Google Speech API, zero Browser SpeechRecognition).
+ *   - Real-time Web Audio API AnalyserNode waveform driven by genuine mic audio.
+ *   - Browser SpeechSynthesis TTS for reading BoloSafe safety responses aloud.
+ *   - Full cleanup of MediaStream tracks, AudioContext, and animation frames.
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -36,31 +26,19 @@ export function useSpeech(currentLanguage = 'en') {
   const [speechSupported, setSpeechSupported] = useState(false);
   const [ttsSupported, setTtsSupported] = useState(false);
   const [availableVoices, setAvailableVoices] = useState([]);
+  const [whisperStatus, setWhisperStatus] = useState({ available: null, loading: false, engine: 'checking' });
 
-  // Dual-mode STT state: 'auto' | 'browser' | 'whisper'
-  const [sttMode, setSttMode] = useState('auto');
-  const [sttEngine, setSttEngine] = useState('browser'); // currently active engine
-  const [whisperStatus, setWhisperStatus] = useState({ available: null, engine: 'checking' });
-  const [sttNotice, setSttNotice] = useState(null);
-
-  // Web Audio API frequency bars (6 bands, 3px–26px)
+  // Web Audio API frequency bars (6 bands, 3px-26px)
   const [audioFrequencies, setAudioFrequencies] = useState([3, 3, 3, 3, 3, 3]);
   const [audioVolume, setAudioVolume] = useState(0);
 
-  // Refs
-  const recognitionRef = useRef(null);
   const shouldListenRef = useRef(false);
-  const restartTimerRef = useRef(null);
   const onResultCallbackRef = useRef(null);
-  const accumulatedFinalRef = useRef('');
   const currentLangRef = useRef(currentLanguage);
-  const sttModeRef = useRef(sttMode);
-  const browserNetworkBlockedRef = useRef(false);
 
-  // MediaRecorder (Whisper mode) refs
+  // MediaRecorder refs
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
-  const activeEngineRef = useRef('browser');
 
   // Web Audio API visualizer refs
   const audioContextRef = useRef(null);
@@ -76,14 +54,8 @@ export function useSpeech(currentLanguage = 'en') {
   }, [currentLanguage]);
 
   useEffect(() => {
-    sttModeRef.current = sttMode;
-  }, [sttMode]);
-
-  // Check capabilities and backend Whisper status on mount
-  useEffect(() => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const hasMediaRecorder = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
-    setSpeechSupported(!!(SR || hasMediaRecorder));
+    const hasRecorder = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+    setSpeechSupported(hasRecorder);
 
     if ('speechSynthesis' in window) {
       setTtsSupported(true);
@@ -92,38 +64,16 @@ export function useSpeech(currentLanguage = 'en') {
       window.speechSynthesis.onvoiceschanged = loadVoices;
     }
 
-    // Probe backend Whisper status non-blockingly
     getTranscribeStatus().then((status) => {
       setWhisperStatus(status);
     });
 
     return () => {
       shouldListenRef.current = false;
-      if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
-      _abortRecognition();
       _stopMediaRecorderOnly();
       _stopVisualizer();
     };
-  }, []); // eslint-disable-line
-
-  /* ── Cleanup Helpers ──────────────────────────────────────────── */
-
-  function _abortRecognition() {
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.onstart = null;
-        recognitionRef.current.onaudiostart = null;
-        recognitionRef.current.onspeechstart = null;
-        recognitionRef.current.onresult = null;
-        recognitionRef.current.onerror = null;
-        recognitionRef.current.onend = null;
-        recognitionRef.current.abort();
-      } catch (_) {
-        // ignore
-      }
-      recognitionRef.current = null;
-    }
-  }
+  }, []);
 
   function _stopMediaRecorderOnly() {
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
@@ -162,8 +112,6 @@ export function useSpeech(currentLanguage = 'en') {
     setAudioFrequencies([3, 3, 3, 3, 3, 3]);
     setAudioVolume(0);
   }
-
-  /* ── Web Audio API Visualizer ─────────────────────────────────── */
 
   function _attachVisualizerToStream(stream) {
     try {
@@ -215,48 +163,21 @@ export function useSpeech(currentLanguage = 'en') {
 
       drawFrame();
     } catch (err) {
-      console.warn('[BoloSafe Viz] Visualizer error:', err);
+      console.warn('[useSpeech] Visualizer error:', err);
     }
   }
 
-  async function _startVisualizerWithOwnStream() {
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) return;
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-      if (!shouldListenRef.current) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      mediaStreamRef.current = stream;
-      _attachVisualizerToStream(stream);
-    } catch (err) {
-      console.warn('[BoloSafe Viz] getUserMedia error:', err.name, err.message);
-      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        shouldListenRef.current = false;
-        setMicState('error');
-        setMicError('Microphone permission denied. Please allow mic access in Chrome and reload.');
-      }
-    }
-  }
-
-  /* ── Mode B: Local Whisper Recording ──────────────────────────── */
-
-  async function _startWhisperRecording() {
+  const startListening = useCallback(async (onResultCallback) => {
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      shouldListenRef.current = false;
       setMicState('error');
-      setMicError('Audio recording is not supported in this browser. Please type your message manually.');
+      setMicError('Audio recording is not supported in this browser. Please use Chrome/Edge or type your message.');
       return;
     }
 
-    activeEngineRef.current = 'whisper';
-    setSttEngine('whisper');
+    shouldListenRef.current = true;
+    onResultCallbackRef.current = onResultCallback;
+    setTranscript('');
+    setMicError(null);
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -293,12 +214,11 @@ export function useSpeech(currentLanguage = 'en') {
         }
       };
 
-      recorder.onerror = (e) => {
-        console.error('[BoloSafe Whisper] MediaRecorder error:', e);
+      recorder.onerror = () => {
         shouldListenRef.current = false;
         _stopVisualizer();
         setMicState('error');
-        setMicError('Microphone recording failed. Please check your audio input device.');
+        setMicError('Microphone recording failed. Please check your audio device.');
       };
 
       recorder.onstop = async () => {
@@ -307,14 +227,14 @@ export function useSpeech(currentLanguage = 'en') {
         _stopVisualizer();
 
         if (!chunks.length) {
-          setMicState('stopped');
-          setMicError('No audio recorded. Please speak for at least 1 second and try again.');
+          setMicState('error');
+          setMicError('No audio was recorded. Please speak for at least 1 second and try again.');
           return;
         }
 
         const rawBlob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
         if (rawBlob.size < 400) {
-          setMicState('stopped');
+          setMicState('error');
           setMicError('Recording was empty. Please speak clearly into your microphone.');
           return;
         }
@@ -323,321 +243,59 @@ export function useSpeech(currentLanguage = 'en') {
         setMicError(null);
 
         try {
-          console.log(`[BoloSafe Whisper] Encoding ${rawBlob.size} bytes to 16kHz WAV...`);
           const wavBlob = await encodeBlobToWav(rawBlob, 16000);
-          console.log(`[BoloSafe Whisper] Uploading ${wavBlob.size} bytes WAV for lang=${currentLangRef.current}...`);
-
           const res = await transcribeAudio(wavBlob, currentLangRef.current);
           const text = (res.transcript || '').trim();
 
           if (!text) {
-            setMicState('stopped');
-            setSttNotice('No speech detected in the recording. Please speak closer to the mic and try again.');
+            setMicState('error');
+            setMicError('No speech detected in the recording. Please speak clearly and try again.');
             return;
           }
 
-          console.log(`[BoloSafe Whisper] Transcribed (${res.engine}): "${text}"`);
           setTranscript(text);
-          setSttNotice(`Transcribed via ${res.engine || 'Local Whisper'}`);
           onResultCallbackRef.current?.(text);
           setMicState('stopped');
         } catch (err) {
-          console.error('[BoloSafe Whisper] Transcription error:', err);
           setMicState('error');
           setMicError(
             err.message ||
-              'Local Whisper transcription failed. Ensure the backend is running or type manually.'
+              'Local Whisper transcription failed. Check that the backend server is running.'
           );
         }
       };
 
       mediaRecorderRef.current = recorder;
-      recorder.start(250); // collect chunks every 250ms
+      recorder.start(250);
       setMicState('listening');
-      console.log('[BoloSafe Whisper] Recording started for local Whisper transcription');
     } catch (err) {
-      console.error('[BoloSafe Whisper] Failed to access microphone:', err);
       shouldListenRef.current = false;
       _stopVisualizer();
       setMicState('error');
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        setMicError('Microphone permission denied. Allow mic access in Chrome address bar and retry.');
+        setMicError('Microphone permission denied. Allow microphone access in browser settings and retry.');
       } else if (err.name === 'NotFoundError') {
         setMicError('No microphone device found. Please connect a microphone.');
       } else {
         setMicError(err.message || 'Could not start microphone recording.');
       }
     }
-  }
-
-  /* ── Mode A: Browser Web Speech API ───────────────────────────── */
-
-  function _buildRecognition() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return null;
-
-    _abortRecognition();
-
-    const rec = new SR();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.maxAlternatives = 1;
-
-    const langConfig = LANGUAGES.find((l) => l.code === currentLangRef.current) || LANGUAGES[0];
-    rec.lang = langConfig.bcp47;
-
-    rec.onstart = () => {
-      console.log(`[BoloSafe STT] onstart (lang=${rec.lang})`);
-      setMicState('listening');
-      setMicError(null);
-    };
-
-    rec.onaudiostart = () => {
-      console.log('[BoloSafe STT] onaudiostart');
-    };
-
-    rec.onspeechstart = () => {
-      console.log('[BoloSafe STT] onspeechstart');
-    };
-
-    rec.onresult = (event) => {
-      let interimText = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const result = event.results[i];
-        const text = result[0].transcript;
-        if (result.isFinal) {
-          accumulatedFinalRef.current =
-            (accumulatedFinalRef.current ? accumulatedFinalRef.current + ' ' : '') + text.trim();
-        } else {
-          interimText += text;
-        }
-      }
-
-      const display = (
-        accumulatedFinalRef.current +
-        (interimText ? (accumulatedFinalRef.current ? ' ' : '') + interimText : '')
-      ).trim();
-
-      if (display) {
-        setTranscript(display);
-        onResultCallbackRef.current?.(display);
-      }
-    };
-
-    rec.onerror = (event) => {
-      console.warn('[BoloSafe STT] onerror:', event.error);
-
-      if (event.error === 'no-speech') {
-        // Non-fatal silence timeout — let onend handle clean restart if still listening
-        return;
-      }
-
-      if (event.error === 'aborted') {
-        return;
-      }
-
-      if (event.error === 'network') {
-        // CRITICAL FIX: Stop the infinite restart loop immediately!
-        browserNetworkBlockedRef.current = true;
-        _abortRecognition();
-        _stopVisualizer();
-
-        if (sttModeRef.current === 'auto') {
-          console.warn('[BoloSafe STT] Google STT network error -> switching to Local Whisper fallback');
-          setSttNotice('Google Speech API blocked/unreachable on this network — switched to Local Whisper recording. Click Stop when done speaking.');
-          setMicError(null);
-          _startWhisperRecording();
-          return;
-        }
-
-        // Explicit 'browser' mode: stop cleanly and show clear error + manual retry
-        shouldListenRef.current = false;
-        setMicState('error');
-        setMicError(
-          'Browser Speech Recognition failed due to a network error (Google STT servers unreachable). ' +
-            'Switch to "Local Whisper" mode or type your message manually.'
-        );
-        return;
-      }
-
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-        shouldListenRef.current = false;
-        _abortRecognition();
-        _stopVisualizer();
-        setMicState('error');
-        setMicError('Microphone permission denied. Allow microphone access in browser settings and retry.');
-        return;
-      }
-
-      if (event.error === 'audio-capture') {
-        shouldListenRef.current = false;
-        _abortRecognition();
-        _stopVisualizer();
-        setMicState('error');
-        setMicError('No microphone detected. Please connect an audio input device.');
-        return;
-      }
-
-      if (event.error === 'language-not-supported') {
-        shouldListenRef.current = false;
-        _abortRecognition();
-        _stopVisualizer();
-        setMicState('error');
-        setMicError(
-          `Browser speech recognition does not support ${langConfig.native}. ` +
-            'Try Local Whisper mode or English.'
-        );
-        return;
-      }
-
-      // Unknown fatal error: stop loop cleanly
-      shouldListenRef.current = false;
-      _abortRecognition();
-      _stopVisualizer();
-      setMicState('error');
-      setMicError(`Speech recognition error (${event.error}). Please retry or switch to Local Whisper.`);
-    };
-
-    rec.onend = () => {
-      // Only restart if user still intends to listen AND we are still in browser mode
-      if (!shouldListenRef.current || activeEngineRef.current !== 'browser') {
-        return;
-      }
-
-      if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
-      restartTimerRef.current = setTimeout(() => {
-        if (!shouldListenRef.current || activeEngineRef.current !== 'browser') return;
-        const freshRec = _buildRecognition();
-        if (!freshRec) return;
-        try {
-          freshRec.start();
-        } catch (err) {
-          if (err.name !== 'InvalidStateError') {
-            shouldListenRef.current = false;
-            _stopVisualizer();
-            setMicState('error');
-            setMicError('Speech recognition ended unexpectedly. Please click Retry.');
-          }
-        }
-      }, 300);
-    };
-
-    recognitionRef.current = rec;
-    return rec;
-  }
-
-  /* ── Public Controls ──────────────────────────────────────────── */
-
-  const startListening = useCallback((onResultCallback) => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const hasMediaRecorder = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
-
-    if (!SR && !hasMediaRecorder) {
-      setMicState('error');
-      setMicError('Voice input is not supported in this browser. Please type your message below.');
-      return;
-    }
-
-    shouldListenRef.current = true;
-    onResultCallbackRef.current = onResultCallback;
-    accumulatedFinalRef.current = '';
-    setTranscript('');
-    setMicError(null);
-    setSttNotice(null);
-
-    // Decide which engine to use:
-    // Use Whisper if user selected 'whisper', OR browser has no SR, OR in 'auto' mode after Google network failed
-    const useWhisper =
-      sttModeRef.current === 'whisper' ||
-      !SR ||
-      (sttModeRef.current === 'auto' && browserNetworkBlockedRef.current);
-
-    if (useWhisper) {
-      if (sttModeRef.current === 'auto' && browserNetworkBlockedRef.current) {
-        setSttNotice('Using Local Whisper (click Stop when finished speaking to transcribe).');
-      }
-      _startWhisperRecording();
-      return;
-    }
-
-    // Try Browser Web Speech API first
-    activeEngineRef.current = 'browser';
-    setSttEngine('browser');
-    setMicState('listening');
-
-    const rec = _buildRecognition();
-    if (!rec) return;
-
-    try {
-      rec.start();
-    } catch (err) {
-      if (err.name !== 'InvalidStateError') {
-        shouldListenRef.current = false;
-        setMicState('error');
-        setMicError(err.message || 'Failed to start speech recognition.');
-        return;
-      }
-    }
-
-    // Start visualizer 200ms after SpeechRecognition claims mic
-    setTimeout(() => {
-      if (shouldListenRef.current && activeEngineRef.current === 'browser') {
-        _startVisualizerWithOwnStream();
-      }
-    }, 200);
-  }, []); // eslint-disable-line
+  }, []);
 
   const stopListening = useCallback(() => {
     shouldListenRef.current = false;
-    if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
-
-    if (activeEngineRef.current === 'whisper') {
-      // Stopping MediaRecorder triggers its async `onstop` handler -> WAV encode -> /api/transcribe
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-        try {
-          mediaRecorderRef.current.stop();
-        } catch (_) {
-          _stopVisualizer();
-          setMicState('stopped');
-        }
-      } else {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch (_) {
         _stopVisualizer();
         setMicState('stopped');
       }
-      return;
+    } else {
+      _stopVisualizer();
+      setMicState('stopped');
     }
-
-    // Browser mode stop
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.onend = null;
-        recognitionRef.current.stop();
-      } catch (_) {
-        try {
-          recognitionRef.current.abort();
-        } catch (__) {
-          // ignore
-        }
-      }
-      recognitionRef.current = null;
-    }
-    _stopVisualizer();
-    setMicState('stopped');
   }, []);
-
-  const switchSttMode = useCallback((mode) => {
-    if (shouldListenRef.current) {
-      stopListening();
-    }
-    if (mode === 'browser') {
-      browserNetworkBlockedRef.current = false;
-    }
-    setSttMode(mode);
-    setMicError(null);
-    setSttNotice(null);
-  }, [stopListening]);
-
-  /* ── Text-to-Speech ───────────────────────────────────────────── */
 
   const speak = useCallback((text, langCode = currentLanguage) => {
     if (!('speechSynthesis' in window) || !text?.trim()) return;
@@ -674,11 +332,7 @@ export function useSpeech(currentLanguage = 'en') {
   return {
     micState,
     micError,
-    sttMode,
-    sttEngine,
-    sttNotice,
     whisperStatus,
-    switchSttMode,
     isListening,
     isProcessing,
     isSpeaking,
