@@ -324,58 +324,76 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
         {/* Voice & Input Controls Bar */}
         <div className="p-4 bg-navy-950/80 border-t border-white/10">
           
-          {/* Live speech feedback notification with Genuine Web Audio API Waveform */}
+          {/* Live Mic Panel: Waveform + STT status + transcript preview */}
           {isListening && (
-            <div className="mb-3 p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                
-                {/* GENUINE Web Audio API Audio Reactive Frequency Waveform (NO CSS Keyframe Fakes) */}
-                <div 
-                  className="flex items-center gap-1 h-7 px-2 py-1 bg-navy-950/70 rounded-lg border border-white/10 select-none"
-                  title={audioVolume > 3 ? `Audio input volume: ${audioVolume}%` : "Idle / Silent (No voice detected)"}
-                >
-                  {audioFrequencies.map((barHeight, idx) => (
-                    <div
-                      key={idx}
-                      style={{ 
-                        height: `${barHeight}px`,
-                        transition: 'height 45ms cubic-bezier(0.2, 0.8, 0.4, 1)'
-                      }}
-                      className={`w-1 rounded-full transition-colors duration-150 ${
-                        audioVolume > 3 
-                          ? 'bg-gradient-to-t from-cyan-500 to-cyan-300 shadow-sm shadow-cyan-400/50' 
-                          : 'bg-slate-600/70'
-                      }`}
-                    />
-                  ))}
-                </div>
+            <div className="mb-3 space-y-2">
 
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] uppercase font-bold text-red-400">
-                      {audioVolume > 3 ? "Speaking..." : "Microphone Active"}
-                    </span>
-                    <span className="text-[10px] text-slate-400">
-                      {audioVolume > 3 ? `(Volume: ${audioVolume}%)` : "• Silent (Waiting for voice)"}
+              {/* Waveform row */}
+              <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  
+                  {/* Real Web Audio API waveform bars — driven by AnalyserNode.getByteFrequencyData() */}
+                  <div 
+                    className="flex items-center gap-1 h-7 px-2 py-1 bg-navy-950/70 rounded-lg border border-white/10 select-none"
+                    title={audioVolume > 3 ? `Mic volume: ${audioVolume}%` : "Silent — waiting for voice"}
+                  >
+                    {audioFrequencies.map((barHeight, idx) => (
+                      <div
+                        key={idx}
+                        style={{ 
+                          height: `${barHeight}px`,
+                          transition: 'height 45ms cubic-bezier(0.2, 0.8, 0.4, 1)'
+                        }}
+                        className={`w-1 rounded-full transition-colors duration-150 ${
+                          audioVolume > 3 
+                            ? 'bg-gradient-to-t from-cyan-500 to-cyan-300 shadow-sm shadow-cyan-400/50' 
+                            : 'bg-slate-600/70'
+                        }`}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] uppercase font-bold text-red-400 animate-pulse">
+                        ● REC
+                      </span>
+                      <span className="text-[10px] text-slate-400">
+                        {audioVolume > 3
+                          ? `Voice detected (Vol: ${audioVolume}%) — transcribing…`
+                          : `Mic active — silent (Vol: ${audioVolume}%)`}
+                      </span>
+                    </div>
+                    <span className="text-xs text-cyan-200 font-medium">
+                      {transcript
+                        ? `"${transcript}"`
+                        : `Speak now in ${langObj.native}…`}
                     </span>
                   </div>
-                  <span className="text-xs text-cyan-200 font-medium">
-                    {transcript || "Speak now in " + langObj.native + "..."}
-                  </span>
                 </div>
+
+                <button
+                  onClick={stopListening}
+                  className="text-xs font-bold text-white px-3.5 py-1.5 rounded-lg bg-red-500 hover:bg-red-400 shadow-md shadow-red-500/20 transition-all shrink-0"
+                >
+                  Stop
+                </button>
               </div>
 
-              <button
-                onClick={stopListening}
-                className="text-xs font-bold text-white px-3.5 py-1.5 rounded-lg bg-red-500 hover:bg-red-400 shadow-md shadow-red-500/20 transition-all shrink-0"
-              >
-                Stop
-              </button>
+              {/* STT network/status notice — shown only when recognition is active */}
+              <div className="px-3 py-1.5 rounded-lg bg-navy-950/60 border border-white/5 flex items-center gap-2">
+                <span className="text-[10px] text-slate-500">
+                  🌐 Speech-to-Text: Chrome sends audio to Google's servers (requires internet).
+                  Open <strong>DevTools → Console</strong> to see live
+                  <code className="text-cyan-400"> [BoloSafe STT]</code> events.
+                </span>
+              </div>
+
             </div>
           )}
 
           <div className="flex items-center gap-2.5">
-            {/* Prominent Microphone Button */}
+            {/* Microphone button */}
             <button
               onClick={handleMicToggle}
               className={`p-3.5 rounded-2xl flex items-center justify-center transition-all duration-300 ${
@@ -388,7 +406,7 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
               {isListening ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5" />}
             </button>
 
-            {/* Editable Text Input fallback with real-time speech stream */}
+            {/* Text input — also displays real-time speech transcript */}
             <div className="relative flex-1">
               <input
                 type="text"
@@ -400,7 +418,9 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleSend();
                 }}
-                placeholder={t.askAssistantPlaceholder}
+                placeholder={isListening
+                  ? `Listening in ${langObj.native}… words will appear here as you speak`
+                  : t.askAssistantPlaceholder}
                 className="w-full py-3.5 pl-4 pr-12 rounded-2xl bg-navy-850/80 border border-white/10 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500 transition-colors"
               />
               <button
@@ -414,9 +434,10 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
             </div>
           </div>
           
-          <div className="mt-2 text-center flex items-center justify-center gap-2">
+          <div className="mt-2 text-center">
             <span className="text-[11px] text-slate-500">
-              💡 Waveform reacts to actual mic volume. Click mic to speak in {langObj.native}, or type manually.
+              🎙️ Click mic → speak → words appear in box → press Send or Enter.
+              Works in Chrome/Edge. TTS reads responses aloud.
             </span>
           </div>
 
