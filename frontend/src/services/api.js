@@ -75,3 +75,29 @@ export async function getLanguages() {
   if (!res.ok) throw new Error('Failed to load languages');
   return await res.json();
 }
+
+export async function getTranscribeStatus() {
+  try {
+    const res = await fetch(`${API_BASE}/transcribe/status`);
+    if (!res.ok) throw new Error('Failed to check transcribe status');
+    return await res.json();
+  } catch (err) {
+    return { available: false, engine: 'unavailable', error: err.message };
+  }
+}
+
+export async function transcribeAudio(wavBlob, language = 'en') {
+  const formData = new FormData();
+  formData.append('audio', wavBlob, 'recording.wav');
+  formData.append('language', language);
+
+  const res = await fetch(`${API_BASE}/transcribe`, {
+    method: 'POST',
+    body: formData
+  });
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Audio transcription failed');
+  }
+  return await res.json();
+}

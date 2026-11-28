@@ -9,6 +9,7 @@ from app.config import settings
 from app.api.analyze import router as analyze_router
 from app.api.safety import router as safety_router
 from app.api.languages import router as languages_router
+from app.api.transcribe import router as transcribe_router
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -31,6 +32,7 @@ app.add_middleware(
 app.include_router(analyze_router, prefix=settings.API_PREFIX)
 app.include_router(safety_router, prefix=settings.API_PREFIX)
 app.include_router(languages_router, prefix=settings.API_PREFIX)
+app.include_router(transcribe_router)
 
 @app.get("/api/health", tags=["Health"])
 async def health_check():
