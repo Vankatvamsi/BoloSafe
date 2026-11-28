@@ -68,7 +68,7 @@ export default function MessageScanner({ currentLanguage, onScanComplete }) {
       stopListening();
     } else {
       startListening((text) => {
-        setMessageText(prev => prev ? prev + ' ' + text : text);
+        setMessageText(text);
       });
     }
   };

@@ -15,6 +15,8 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
     isSpeaking, 
     transcript, 
     setTranscript, 
+    audioFrequencies,
+    audioVolume,
     speechSupported, 
     startListening, 
     stopListening, 
@@ -45,6 +47,9 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
     if (isListening) {
       stopListening();
     } else {
+      // Clear previous query on new mic session so speech appears immediately
+      setInputQuery('');
+      setTranscript('');
       startListening((recognizedText) => {
         setInputQuery(recognizedText);
       });
@@ -176,17 +181,17 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
                   {langObj.native}
                 </span>
 
-                {/* Explicit Microphone Status Badges (Listening, Processing, Stopped, Error) */}
+                {/* Explicit Microphone Status Badges */}
                 {micState === 'listening' && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/40 flex items-center gap-1 animate-pulse">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/40 flex items-center gap-1.5 animate-pulse">
                     <span className="w-1.5 h-1.5 rounded-full bg-red-400"></span>
-                    Listening
+                    <span>Listening</span>
                   </span>
                 )}
                 {micState === 'processing' && (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 flex items-center gap-1">
                     <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                    Processing Speech
+                    <span>Processing Speech</span>
                   </span>
                 )}
                 {micState === 'stopped' && (
@@ -197,14 +202,14 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
                 {micState === 'error' && (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1">
                     <AlertTriangle className="w-2.5 h-2.5" />
-                    Mic Notice
+                    <span>Mic Notice</span>
                   </span>
                 )}
               </div>
               
               <p className="text-[11px] text-slate-400">
                 {micState === 'listening'
-                  ? "Microphone Active: Listening continuously until you click stop..."
+                  ? (audioVolume > 3 ? "Speech detected — transcribing in real time..." : "Microphone active — waiting for your voice in " + langObj.native)
                   : micState === 'processing'
                   ? "Transcribing your speech..."
                   : isSpeaking
@@ -228,7 +233,7 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
           </div>
         </div>
 
-        {/* Browser Speech API Fallback Alert (Requirement 9) */}
+        {/* Browser Speech API Fallback Alert */}
         {!speechSupported && (
           <div className="mx-6 mt-4 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs text-amber-300">
             <Info className="w-4 h-4 shrink-0 text-amber-400" />
@@ -319,28 +324,50 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
         {/* Voice & Input Controls Bar */}
         <div className="p-4 bg-navy-950/80 border-t border-white/10">
           
-          {/* Live speech feedback notification */}
+          {/* Live speech feedback notification with Genuine Web Audio API Waveform */}
           {isListening && (
             <div className="mb-3 p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="flex items-center gap-0.5">
-                  <div className="w-1 h-3 bg-red-400 animate-wave" />
-                  <div className="w-1 h-5 bg-red-400 animate-wave delay-75" />
-                  <div className="w-1 h-4 bg-red-400 animate-wave delay-150" />
+              <div className="flex items-center gap-3">
+                
+                {/* GENUINE Web Audio API Audio Reactive Frequency Waveform (NO CSS Keyframe Fakes) */}
+                <div 
+                  className="flex items-center gap-1 h-7 px-2 py-1 bg-navy-950/70 rounded-lg border border-white/10 select-none"
+                  title={audioVolume > 3 ? `Audio input volume: ${audioVolume}%` : "Idle / Silent (No voice detected)"}
+                >
+                  {audioFrequencies.map((barHeight, idx) => (
+                    <div
+                      key={idx}
+                      style={{ 
+                        height: `${barHeight}px`,
+                        transition: 'height 45ms cubic-bezier(0.2, 0.8, 0.4, 1)'
+                      }}
+                      className={`w-1 rounded-full transition-colors duration-150 ${
+                        audioVolume > 3 
+                          ? 'bg-gradient-to-t from-cyan-500 to-cyan-300 shadow-sm shadow-cyan-400/50' 
+                          : 'bg-slate-600/70'
+                      }`}
+                    />
+                  ))}
                 </div>
+
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] uppercase font-bold text-red-400">Recording Active</span>
-                    <span className="text-[10px] text-slate-400">• Click microphone or Stop when done</span>
+                    <span className="text-[10px] uppercase font-bold text-red-400">
+                      {audioVolume > 3 ? "Speaking..." : "Microphone Active"}
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                      {audioVolume > 3 ? `(Volume: ${audioVolume}%)` : "• Silent (Waiting for voice)"}
+                    </span>
                   </div>
                   <span className="text-xs text-cyan-200 font-medium">
-                    {transcript || "Listening... speak now in " + langObj.native}
+                    {transcript || "Speak now in " + langObj.native + "..."}
                   </span>
                 </div>
               </div>
+
               <button
                 onClick={stopListening}
-                className="text-xs font-bold text-white px-3 py-1 rounded-lg bg-red-500 hover:bg-red-400 shadow transition-colors"
+                className="text-xs font-bold text-white px-3.5 py-1.5 rounded-lg bg-red-500 hover:bg-red-400 shadow-md shadow-red-500/20 transition-all shrink-0"
               >
                 Stop
               </button>
@@ -361,7 +388,7 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
               {isListening ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5" />}
             </button>
 
-            {/* Editable Text Input fallback */}
+            {/* Editable Text Input fallback with real-time speech stream */}
             <div className="relative flex-1">
               <input
                 type="text"
@@ -389,7 +416,7 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
           
           <div className="mt-2 text-center flex items-center justify-center gap-2">
             <span className="text-[11px] text-slate-500">
-              💡 Click mic to speak continuously in {langObj.native}. Click Stop when finished, or type manually.
+              💡 Waveform reacts to actual mic volume. Click mic to speak in {langObj.native}, or type manually.
             </span>
           </div>
 

@@ -1,7 +1,7 @@
 import requests
 import json
 
-api = 'http://127.0.0.1:3000/api'
+api = 'http://127.0.0.1:8000/api'
 
 print('====================================================')
 print('BOLOSAFE LIVE REAL-WORLD VERIFICATION SUITE')
