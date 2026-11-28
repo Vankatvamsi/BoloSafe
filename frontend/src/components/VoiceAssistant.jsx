@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mic, MicOff, Volume2, VolumeX, Send, Sparkles, Shield, AlertTriangle, ArrowRight, CornerDownLeft, RefreshCw } from 'lucide-react';
+import { Mic, MicOff, Volume2, VolumeX, Send, Sparkles, Shield, AlertTriangle, ArrowRight, CornerDownLeft, RefreshCw, AlertCircle, Info, Loader2 } from 'lucide-react';
 import { useSpeech } from '../hooks/useSpeech';
 import { askGeneralQuestion } from '../services/api';
 import { getT, LANGUAGES } from '../utils/translations';
@@ -8,7 +8,19 @@ import RiskBadge from './RiskBadge';
 export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMessageText }) {
   const t = getT(currentLanguage);
   const langObj = LANGUAGES.find(l => l.code === currentLanguage) || LANGUAGES[0];
-  const { isListening, isSpeaking, transcript, setTranscript, startListening, stopListening, speak, stopSpeaking } = useSpeech(currentLanguage);
+  const { 
+    micState, 
+    micError, 
+    isListening, 
+    isSpeaking, 
+    transcript, 
+    setTranscript, 
+    speechSupported, 
+    startListening, 
+    stopListening, 
+    speak, 
+    stopSpeaking 
+  } = useSpeech(currentLanguage);
 
   const [inputQuery, setInputQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -42,6 +54,11 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
   const handleSend = async (queryToSend) => {
     const query = queryToSend || inputQuery || transcript;
     if (!query || !query.trim()) return;
+
+    // Stop listening when submitting query
+    if (isListening) {
+      stopListening();
+    }
 
     const userMsg = {
       id: 'user-' + Date.now(),
@@ -138,7 +155,7 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
       </div>
 
       {/* Main Conversation Window */}
-      <div className="rounded-3xl bg-navy-900/90 border border-white/10 shadow-2xl flex flex-col h-[520px] overflow-hidden">
+      <div className="rounded-3xl bg-navy-900/90 border border-white/10 shadow-2xl flex flex-col h-[540px] overflow-hidden">
         
         {/* Assistant Header */}
         <div className="p-4 px-6 border-b border-white/10 bg-navy-950/60 flex items-center justify-between">
@@ -147,8 +164,8 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
               <Shield className="w-5 h-5" />
               {isListening && (
                 <span className="absolute -top-1 -right-1 flex h-3 w-3">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-3 w-3 bg-cyan-500"></span>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
                 </span>
               )}
             </div>
@@ -158,9 +175,41 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-300">
                   {langObj.native}
                 </span>
+
+                {/* Explicit Microphone Status Badges (Listening, Processing, Stopped, Error) */}
+                {micState === 'listening' && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/40 flex items-center gap-1 animate-pulse">
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-400"></span>
+                    Listening
+                  </span>
+                )}
+                {micState === 'processing' && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 flex items-center gap-1">
+                    <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                    Processing Speech
+                  </span>
+                )}
+                {micState === 'stopped' && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/20 text-slate-300 border border-white/10">
+                    Stopped
+                  </span>
+                )}
+                {micState === 'error' && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1">
+                    <AlertTriangle className="w-2.5 h-2.5" />
+                    Mic Notice
+                  </span>
+                )}
               </div>
+              
               <p className="text-[11px] text-slate-400">
-                {isListening ? "Listening to your voice..." : (isSpeaking ? "Speaking response..." : "Ready to assist you")}
+                {micState === 'listening'
+                  ? "Microphone Active: Listening continuously until you click stop..."
+                  : micState === 'processing'
+                  ? "Transcribing your speech..."
+                  : isSpeaking
+                  ? "Speaking response in " + langObj.native
+                  : "Ready to assist you in " + langObj.native}
               </p>
             </div>
           </div>
@@ -178,6 +227,32 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
             )}
           </div>
         </div>
+
+        {/* Browser Speech API Fallback Alert (Requirement 9) */}
+        {!speechSupported && (
+          <div className="mx-6 mt-4 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs text-amber-300">
+            <Info className="w-4 h-4 shrink-0 text-amber-400" />
+            <span>
+              <strong>Speech Recognition Notice:</strong> Voice input is not supported in this browser. Please use Google Chrome, Microsoft Edge, or type your query in the input box below.
+            </span>
+          </div>
+        )}
+
+        {/* Microphone Error Notice Banner */}
+        {micState === 'error' && micError && (
+          <div className="mx-6 mt-4 p-3 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-between gap-2.5 text-xs text-red-300">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+              <span>{micError}</span>
+            </div>
+            <button
+              onClick={() => handleMicToggle()}
+              className="text-[10px] font-bold px-2 py-1 rounded bg-red-500/20 hover:bg-red-500/30 text-white shrink-0"
+            >
+              Retry Mic
+            </button>
+          </div>
+        )}
 
         {/* Message History Feed */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
@@ -246,22 +321,28 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
           
           {/* Live speech feedback notification */}
           {isListening && (
-            <div className="mb-3 p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-between">
-              <div className="flex items-center gap-2">
+            <div className="mb-3 p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
                 <div className="flex items-center gap-0.5">
-                  <div className="w-1 h-3 bg-cyan-400 animate-wave" />
-                  <div className="w-1 h-5 bg-cyan-400 animate-wave delay-75" />
-                  <div className="w-1 h-4 bg-cyan-400 animate-wave delay-150" />
+                  <div className="w-1 h-3 bg-red-400 animate-wave" />
+                  <div className="w-1 h-5 bg-red-400 animate-wave delay-75" />
+                  <div className="w-1 h-4 bg-red-400 animate-wave delay-150" />
                 </div>
-                <span className="text-xs text-cyan-300 font-medium">
-                  {transcript || "Listening... speak now in " + langObj.native}
-                </span>
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] uppercase font-bold text-red-400">Recording Active</span>
+                    <span className="text-[10px] text-slate-400">• Click microphone or Stop when done</span>
+                  </div>
+                  <span className="text-xs text-cyan-200 font-medium">
+                    {transcript || "Listening... speak now in " + langObj.native}
+                  </span>
+                </div>
               </div>
               <button
                 onClick={stopListening}
-                className="text-[11px] font-bold text-red-400 hover:text-red-300 px-2 py-0.5 rounded bg-red-500/20"
+                className="text-xs font-bold text-white px-3 py-1 rounded-lg bg-red-500 hover:bg-red-400 shadow transition-colors"
               >
-                Done
+                Stop
               </button>
             </div>
           )}
@@ -272,12 +353,12 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
               onClick={handleMicToggle}
               className={`p-3.5 rounded-2xl flex items-center justify-center transition-all duration-300 ${
                 isListening
-                  ? 'bg-red-500 text-white shadow-lg shadow-red-500/30 scale-105 animate-pulse'
+                  ? 'bg-red-500 text-white shadow-lg shadow-red-500/40 scale-105 animate-pulse'
                   : 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/20 hover:shadow-cyan-500/40 hover:scale-105'
               }`}
               title={isListening ? "Stop listening" : "Tap to speak in " + langObj.native}
             >
-              {isListening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+              {isListening ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5" />}
             </button>
 
             {/* Editable Text Input fallback */}
@@ -299,15 +380,16 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
                 onClick={() => handleSend()}
                 disabled={loading || (!inputQuery && !transcript)}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-2 rounded-xl text-cyan-400 hover:text-white hover:bg-cyan-500/20 disabled:opacity-40 transition-all"
+                title="Send query"
               >
                 <Send className="w-4 h-4" />
               </button>
             </div>
           </div>
           
-          <div className="mt-2 text-center">
+          <div className="mt-2 text-center flex items-center justify-center gap-2">
             <span className="text-[11px] text-slate-500">
-              💡 Tip: Click the microphone to speak naturally in {langObj.native}, or type and press Enter.
+              💡 Click mic to speak continuously in {langObj.native}. Click Stop when finished, or type manually.
             </span>
           </div>
 
