@@ -66,7 +66,7 @@ MULTILINGUAL_PATTERNS = {
             "scan qr to receive", "receive money enter pin", "paise lene ke liye pin",
             "upi pin to receive", "accept request", "collect request", "approve payment",
             "पैसे पाने के लिए पिन", "रिफंड", "कैशबैक", "क्यूआर कोड स्कैन करें", "यूपीआई रिक्वेस्ट",
-            "డబ్బులు రావడానికి పిన్ నొక్కండి", "రీఫండ్", "యూపీఐ రిక్వెస్ట్", "యూపీఐ పిన్", "యూపీఐ",
+            "డబ్బులు రావడానికి పిన్ నొక్కండి", "రీఫండ్", "యూపీఐ రిక్వెస్ట్", "యూపీఐ పిన్", "పిన్ ఎంటర్ చేయండి",
             "টাকা পাওয়ার জন্য পিন দিন", "பணம் பெற பின்னை உள்ளிடவும்"
         ],
         "category": "UPI Payment Manipulation",

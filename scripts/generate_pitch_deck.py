@@ -242,6 +242,27 @@ def build_pdf(filename="BoloSafe_Pitch_Deck.pdf"):
         ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
     ]))
     story.append(m_table)
+    story.append(Spacer(1, 8))
+
+    # Formal Source Citations Box
+    citations_data = [
+        [Paragraph("<b>Verified Data Citations & Methodology References:</b>", ParagraphStyle('CiteH', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, textColor=colors.HexColor("#0f172a")))],
+        [Paragraph(
+            "1. <b>TRAI:</b> Telecom Subscription Data as of Q2 2024 (Press Release No. 38/2024) — Total 881.2M broadband internet subscribers.<br/>"
+            "2. <b>NPCI:</b> UPI Product Statistics (August 2024) — 14.96 Billion transactions valued at ₹20.61 Lakh Crore; 350M+ active users.<br/>"
+            "3. <b>MHA & NCRP:</b> Parliamentary Standing Committee on Finance / Ministry of Home Affairs Cybercrime Bulletin (2023-2024) — 1,128,000+ financial cyber complaints registered under Citizen Financial Cyber Fraud Reporting System.<br/>"
+            "4. <b>Kantar / Google:</b> 'Language of India's Digital Evolution' — 84% new internet adopters preferentially consume local language interfaces.<br/>"
+            "5. <b>IAMAI:</b> 'Internet in India 2023 Report' — Rural India represents over 53% of overall active web user base.",
+            ParagraphStyle('CiteBody', parent=styles['Normal'], fontName='Helvetica', fontSize=7.5, leading=10.5, textColor=colors.HexColor("#475569"))
+        )]
+    ]
+    cit_table = Table(citations_data, colWidths=[486])
+    cit_table.setStyle(TableStyle([
+        ('BACKGROUND', (0,0), (-1,-1), colors.HexColor("#f8fafc")),
+        ('BOX', (0,0), (-1,-1), 0.5, colors.HexColor("#cbd5e1")),
+        ('PADDING', (0,0), (-1,-1), 5),
+    ]))
+    story.append(cit_table)
     story.append(Spacer(1, 10))
 
     # ==================== SECTION 3: DEPENDENCIES AND SUSTAINABILITY ====================

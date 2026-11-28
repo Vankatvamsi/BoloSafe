@@ -66,11 +66,12 @@ class MessageDetector:
                     score += 25
                     break
 
-        # 2. Pattern Matching against Threat Lexicon
+        # 2. Pattern Matching against Threat Lexicon (using word boundary search)
         for threat_key, threat_data in MULTILINGUAL_PATTERNS.items():
             matched_pattern = None
             for pattern in threat_data["patterns"]:
-                if pattern.lower() in lower_text:
+                # Use word boundary search for English words to prevent 'credit' matching 'credited'
+                if re.search(r'(?:\b|^)' + re.escape(pattern.lower()) + r'(?:\b|$)', lower_text):
                     matched_pattern = pattern
                     break
             
@@ -86,10 +87,10 @@ class MessageDetector:
                     evidence=matched_pattern
                 ))
 
-        # 2b. Contextual Cross-Check Rules (e.g. UPI + Refund/Approve/Request)
+        # 2b. Contextual Cross-Check Rules for UPI Collect Fraud
         has_upi_context = any(u in lower_text for u in ["upi", "gpay", "phonepe", "paytm", "bhim"])
-        has_request_context = any(r in lower_text for r in ["approve", "request", "collect", "refund", "receive", "credit"])
-        if has_upi_context and has_request_context and not any(w.category == "UPI Payment Manipulation" for w in warning_signs):
+        has_action_request = any(r in lower_text for r in ["approve", "accept request", "collect request", "refund request", "receive refund", "enter pin"])
+        if has_upi_context and has_action_request and not any(w.category == "UPI Payment Manipulation" for w in warning_signs):
             score += 35
             warning_signs.append(WarningSign(
                 category="UPI Payment Manipulation",
@@ -139,6 +140,13 @@ class MessageDetector:
                 evidence="Contact instruction with personal number"
             ))
 
+        # Check if this is a standard informational transaction alert (credit/debit notification with no action requests)
+        is_transaction_notice = bool(re.search(r'\b(credited with|debited for|debited with|available balance|avl bal|a/c xx\d*|account xx\d*)\b', lower_text))
+        has_urgency_or_panic = any(w.category in ["Urgency Indicator", "Fake KYC / Verification", "Credential / OTP Theft", "UPI Payment Manipulation", "Utility Bill Scam"] for w in warning_signs)
+        if is_transaction_notice and not has_urgency_or_panic and not urls:
+            warning_signs = []
+            score = 0
+
         # Cap score between 0 and 100
         final_score = min(score, 100)
 
@@ -149,7 +157,7 @@ class MessageDetector:
             risk_level = RiskLevel.SUSPICIOUS
         else:
             risk_level = RiskLevel.LOW
-            final_score = max(5, final_score)
+            final_score = max(0, final_score)
 
         # Generate Recommendations & Tips
         recommended_actions = self._build_recommendations(risk_level, warning_signs)
