@@ -39,6 +39,7 @@ export function useSpeech(currentLanguage = 'en', { sourceSpeechLanguage = 'auto
   const [micState, setMicState] = useState('idle');
   const [micError, setMicError] = useState(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [ttsError, setTtsError] = useState(null);
   // transcript is ALWAYS English text (Whisper output) regardless of UI language
   const [transcript, setTranscript] = useState('');
   // transcriptWarning is set when Whisper reports low_confidence
@@ -337,17 +338,40 @@ export function useSpeech(currentLanguage = 'en', { sourceSpeechLanguage = 'auto
   const speak = useCallback((text, langCode = currentLanguage) => {
     if (!('speechSynthesis' in window) || !text?.trim()) return;
     window.speechSynthesis.cancel();
+    setTtsError(null);
+
+    const cfg = LANGUAGES.find((l) => l.code === langCode) || LANGUAGES[0];
+    const baseLang = (cfg.code || langCode || 'en').split('-')[0].toLowerCase();
+
+    if (!cfg.speechOut) {
+      setTtsError(`Voice playback is not supported for ${cfg.name} (${cfg.native}).`);
+      setIsSpeaking(false);
+      return;
+    }
+
+    const voices = window.speechSynthesis.getVoices();
+    const match = voices.find(
+      (v) =>
+        v.lang.toLowerCase() === cfg.bcp47.toLowerCase() ||
+        v.lang.toLowerCase().startsWith(baseLang + '-') ||
+        v.lang.toLowerCase() === baseLang
+    );
+
+    // Do not silently fall back to English when a non-English UI language voice is missing
+    if (!match && voices.length > 0) {
+      setTtsError(
+        `No ${cfg.name} (${cfg.bcp47}) TTS voice is installed in this browser. Playback skipped instead of falling back to English.`
+      );
+      setIsSpeaking(false);
+      return;
+    }
 
     const clean = text
       .replace(/[\u{1F000}-\u{1FFFF}]/gu, '')
       .replace(/[*_#`~[\]]/g, '');
 
     const utt = new SpeechSynthesisUtterance(clean);
-    const cfg = LANGUAGES.find((l) => l.code === langCode) || LANGUAGES[0];
     utt.lang = cfg.bcp47;
-
-    const voices = window.speechSynthesis.getVoices();
-    const match = voices.find((v) => v.lang === cfg.bcp47 || v.lang.startsWith(langCode));
     if (match) utt.voice = match;
 
     utt.rate = 0.95;
@@ -373,6 +397,8 @@ export function useSpeech(currentLanguage = 'en', { sourceSpeechLanguage = 'auto
     isListening,
     isProcessing,
     isSpeaking,
+    ttsError,
+    setTtsError,
     transcript,
     transcriptWarning,
     setTranscript,

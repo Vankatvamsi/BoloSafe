@@ -21,6 +21,7 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
     isListening, 
     isProcessing,
     isSpeaking, 
+    ttsError,
     transcript, 
     transcriptWarning,
     setTranscript,
@@ -34,13 +35,18 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
     stopSpeaking 
   } = useSpeech(currentLanguage, { sourceSpeechLanguage });
 
+  const welcomeByLang = {
+    hi: `नमस्ते! मैं बोलोसेफ (BoloSafe) हूँ, आपका डिजिटल सुरक्षा सहायक। आप माइक से किसी भी भाषा में बोल सकते हैं या टाइप कर सकते हैं। मैं आपके लिए स्कैम की जांच ${langObj.native} में करूँगा।`,
+    te: `నమస్తే! నేను బోలోసేఫ్ (BoloSafe), మీ డిజిటల్ భద్రతా సహాయకుడిని. మీరు మైక్ ద్వారా ఏ భాషలోనైనా మాట్లాడవచ్చు లేదా టైప్ చేయవచ్చు. నేను మీకు ${langObj.native} లో స్కామ్ విశ్లేషణ అందిస్తాను.`
+  };
+
   const [inputQuery, setInputQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState([
     {
       id: 'welcome-1',
       sender: 'assistant',
-      text: `Namaste! I am BoloSafe, your personal digital safety assistant. You can speak to me or type any question in ${langObj.native}. Ask me whether an SMS is fake, how to spot a UPI scam, or what to do if you suspect fraud.`,
+      text: welcomeByLang[currentLanguage] || `Namaste! I am BoloSafe, your personal digital safety assistant. You can speak to me or type any question in ${langObj.native}. Ask me whether an SMS is fake, how to spot a UPI scam, or what to do if you suspect fraud.`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       aiStatus: 'BoloSafe Local & Cloud AI Guard'
     }
@@ -144,28 +150,28 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
               onClick={() => onSwitchTab('message')}
               className="px-4 py-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all hover:scale-[1.02]"
             >
-              <span>Scan Message</span>
+              <span>{t.checkMessage}</span>
               <ArrowRight className="w-3.5 h-3.5 text-cyan-400" />
             </button>
             <button
               onClick={() => onSwitchTab('url')}
               className="px-4 py-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all hover:scale-[1.02]"
             >
-              <span>Check Website</span>
+              <span>{t.checkWebsite}</span>
               <ArrowRight className="w-3.5 h-3.5 text-cyan-400" />
             </button>
             <button
               onClick={() => onSwitchTab('upi')}
               className="px-4 py-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all hover:scale-[1.02]"
             >
-              <span>UPI Scam Guide</span>
+              <span>{t.upiScams}</span>
               <ArrowRight className="w-3.5 h-3.5 text-purple-400" />
             </button>
             <button
               onClick={() => onSwitchTab('dashboard')}
               className="px-4 py-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all hover:scale-[1.02]"
             >
-              <span>Scan History</span>
+              <span>{t.dashboard}</span>
               <ArrowRight className="w-3.5 h-3.5 text-emerald-400" />
             </button>
           </div>
@@ -289,6 +295,14 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
             <span>
               <strong>Translation confidence low —</strong> {transcriptWarning}
             </span>
+          </div>
+        )}
+
+        {/* TTS voice unavailable notice */}
+        {ttsError && (
+          <div className="mx-6 mt-3 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/40 flex items-start gap-2.5 text-xs text-amber-200">
+            <VolumeX className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
+            <span>{ttsError}</span>
           </div>
         )}
 

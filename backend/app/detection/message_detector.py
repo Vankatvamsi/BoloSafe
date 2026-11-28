@@ -160,8 +160,8 @@ class MessageDetector:
             final_score = max(0, final_score)
 
         # Generate Recommendations & Tips
-        recommended_actions = self._build_recommendations(risk_level, warning_signs)
-        safety_tips = self._build_safety_tips(warning_signs)
+        recommended_actions = self._build_recommendations(risk_level, warning_signs, detected_lang)
+        safety_tips = self._build_safety_tips(warning_signs, detected_lang)
         summary = get_localized_summary(risk_level.value, detected_lang)
 
         return AnalysisResponse(
@@ -199,7 +199,52 @@ class MessageDetector:
         # Default to user's explicitly selected preferred language or English
         return preferred or "en"
 
-    def _build_recommendations(self, risk: RiskLevel, warnings: List[WarningSign]) -> List[str]:
+    def _build_recommendations(self, risk: RiskLevel, warnings: List[WarningSign], lang: str = "en") -> List[str]:
+        if lang == "hi":
+            if risk == RiskLevel.HIGH:
+                return [
+                    "इस संदेश में दिए गए किसी भी लिंक पर क्लिक न करें और न ही दिए गए नंबर पर कॉल करें।",
+                    "अपना OTP, UPI PIN, ATM PIN या बैंकिंग पासवर्ड कभी किसी के साथ साझा न करें।",
+                    "भेजने वाले के कहने पर AnyDesk, TeamViewer या कोई भी APK ऐप डाउनलोड न करें।",
+                    "यदि पैसे कट गए हैं, तो तुरंत राष्ट्रीय साइबर हेल्पलाइन 1930 पर कॉल करें।",
+                    "इस धोखाधड़ी वाले नंबर की रिपोर्ट cybercrime.gov.in पर करें।"
+                ]
+            elif risk == RiskLevel.SUSPICIOUS:
+                return [
+                    "इस संदेश का सीधे जवाब न दें और न ही किसी लिंक पर क्लिक करें।",
+                    "अपने आधिकारिक बैंकिंग ऐप में लॉगिन करके या बैंक शाखा जाकर जानकारी की पुष्टि करें।",
+                    "SMS में दिए गए नंबर के बजाय अपने डेबिट कार्ड के पीछे लिखे कस्टमर केयर नंबर पर कॉल करें।",
+                    "WhatsApp / SMS पर भेजने वाले नंबर को ब्लॉक और रिपोर्ट करें।"
+                ]
+            else:
+                return [
+                    "हालांकि कोई स्पष्ट धोखाधड़ी का संकेत नहीं मिला, फिर भी सतर्क रहें।",
+                    "भविष्य में भी कोई संदेश मांगे तो OTP या PIN साझा न करें।",
+                    "किसी भी अटैचमेंट को खोलने से पहले भेजने वाले की पुष्टि करें।"
+                ]
+        elif lang == "te":
+            if risk == RiskLevel.HIGH:
+                return [
+                    "ఈ సందేశంలోని ఏ లింక్‌పైనా క్లిక్ చేయవద్దు మరియు అందులో ఉన్న నంబర్లకు కాల్ చేయవద్దు.",
+                    "మీ OTP, UPI PIN, ATM PIN లేదా బ్యాంకింగ్ పాస్‌వర్డ్‌లను ఎవరితోనూ ఎప్పుడూ షేర్ చేయవద్దు.",
+                    "పంపినవారు చెప్పిన AnyDesk, TeamViewer లేదా APK యాప్‌లను ఇన్‌స్టాల్ చేయవద్దు.",
+                    "ఆర్థిక నష్టం జరిగితే వెంటనే జాతీయ సైబర్ హెల్ప్‌లైన్ 1930కు కాల్ చేయండి.",
+                    "ఈ మోసపూరిత నంబర్‌ను cybercrime.gov.in లో రిపోర్ట్ చేయండి."
+                ]
+            elif risk == RiskLevel.SUSPICIOUS:
+                return [
+                    "ఈ సందేశానికి నేరుగా స్పందించవద్దు లేదా లింక్‌లపై క్లిక్ చేయవద్దు.",
+                    "మీ అధికారిక బ్యాంకింగ్ యాప్ ద్వారా లేదా బ్యాంక్ బ్రాంచ్‌కు వెళ్లి నిర్ధారించుకోండి.",
+                    "SMS లో ఉన్న నంబర్‌కు కాకుండా మీ డెబిట్ కార్డ్ వెనుక ఉన్న కస్టమర్ కేర్ నంబర్‌కు కాల్ చేయండి.",
+                    "WhatsApp / SMS లో పంపిన నంబర్‌ను బ్లాక్ చేసి రిపోర్ట్ చేయండి."
+                ]
+            else:
+                return [
+                    "స్పష్టమైన మోసపూరిత సంకేతాలు కనిపించకపోయినా అప్రమత్తంగా ఉండండి.",
+                    "భవిష్యత్తులో ఏ సందేశం అడిగినా OTP లేదా PIN చెప్పవద్దు.",
+                    "ఏదైనా ఫైల్ లేదా లింక్ తెరిచే ముందు పంపినవారి వివరాలను నిర్ధారించుకోండి."
+                ]
+
         if risk == RiskLevel.HIGH:
             return [
                 "DO NOT CLICK any link or dial numbers mentioned in this message.",
@@ -222,7 +267,34 @@ class MessageDetector:
                 "Verify sender details before clicking any attached files."
             ]
 
-    def _build_safety_tips(self, warnings: List[WarningSign]) -> List[str]:
+    def _build_safety_tips(self, warnings: List[WarningSign], lang: str = "en") -> List[str]:
+        if lang == "hi":
+            tips = [
+                "RBI नियम: बैंक कभी भी SMS लिंक के जरिए KYC, PAN या आधार अपडेट करने को नहीं कहते।",
+                "UPI स्वर्णिम नियम: UPI PIN डालने से हमेशा पैसे खाते से कटते हैं, कभी आते नहीं हैं।"
+            ]
+            categories = {w.category for w in warnings}
+            if "Credential / OTP Theft" in categories:
+                tips.append("बैंक अधिकारी या कस्टमर केयर कभी आपका OTP नहीं मांगते।")
+            if "Utility Bill Scam" in categories:
+                tips.append("बिजली विभाग बिना आधिकारिक नोटिस के रातों-रात बिजली नहीं काटता।")
+            if "Malicious App / Remote Access" in categories:
+                tips.append("स्क्रीन-शेयरिंग ऐप से ठग आपकी स्क्रीन, SMS और बैंकिंग पासवर्ड देख सकते हैं।")
+            return tips
+        elif lang == "te":
+            tips = [
+                "RBI నియమం: బ్యాంకులు ఎప్పుడూ SMS లింక్‌ల ద్వారా KYC, PAN లేదా ఆధార్ అప్‌డేట్ చేయమని అడగవు.",
+                "UPI ముఖ్య నియమం: UPI PIN ఎంటర్ చేస్తే ఎప్పుడూ మీ ఖాతా నుండి డబ్బు కట్ అవుతుంది, డబ్బు రాదు."
+            ]
+            categories = {w.category for w in warnings}
+            if "Credential / OTP Theft" in categories:
+                tips.append("బ్యాంక్ అధికారులు లేదా కస్టమర్ కేర్ ప్రతినిధులు ఎప్పుడూ మీ OTP అడగరు.")
+            if "Utility Bill Scam" in categories:
+                tips.append("విద్యుత్ శాఖ ముందస్తు అధికారిక నోటీసు లేకుండా రాత్రికి రాత్రే కరెంట్ కట్ చేయదు.")
+            if "Malicious App / Remote Access" in categories:
+                tips.append("స్క్రీన్-షేరింగ్ యాప్‌ల ద్వారా మోసగాళ్లు మీ స్క్రీన్, SMS మరియు పాస్‌వర్డ్‌లను చూడగలరు.")
+            return tips
+
         tips = [
             "RBI Rule: Banks never ask you to update KYC, PAN, or Aadhaar through SMS links.",
             "UPI Golden Rule: Entering your UPI PIN always DEBITS money from your account, never credits it."
