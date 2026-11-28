@@ -1,15 +1,23 @@
 /**
  * useSpeech.js — BoloSafe Local Whisper Speech Hook
  *
+ * Three-language-concept architecture:
+ *   A. currentLanguage      — UI display language (selectedUiLanguage). Controls TTS voice.
+ *   B. sourceSpeechLanguage — Optional spoken mic input language ('auto' by default).
+ *                             Passed to Whisper as source_language. NOT the UI language.
+ *   C. transcript           — ALWAYS English text output from Whisper translate/transcribe.
+ *
  * Pipeline:
  *   Microphone -> MediaRecorder -> Browser WAV Encoder (16 kHz Mono PCM)
- *     -> POST /api/transcribe (Local faster-whisper) -> Transcript
+ *     -> POST /api/transcribe (source_language=sourceSpeechLanguage, local faster-whisper)
+ *     -> English transcript in textbox (transcription_output_language is always "en")
  *
  * Features:
  *   - 100% Local Whisper STT (zero Google Speech API, zero Browser SpeechRecognition).
  *   - Real-time Web Audio API AnalyserNode waveform driven by genuine mic audio.
- *   - Browser SpeechSynthesis TTS for reading BoloSafe safety responses aloud.
+ *   - Browser SpeechSynthesis TTS in selectedUiLanguage (currentLanguage).
  *   - Full cleanup of MediaStream tracks, AudioContext, and animation frames.
+ *   - Confidence warning exported when Whisper reports low_confidence (verify OTP/UPI/amounts).
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -17,12 +25,24 @@ import { LANGUAGES } from '../utils/translations';
 import { getTranscribeStatus, transcribeAudio } from '../services/api';
 import { encodeBlobToWav } from '../utils/wavEncoder';
 
-export function useSpeech(currentLanguage = 'en') {
+/**
+ * @param {string} currentLanguage      - selectedUiLanguage BCP-47 code (controls TTS voice).
+ * @param {object} [opts]
+ * @param {string} [opts.sourceSpeechLanguage='auto'] - Spoken mic language hint for Whisper.
+ *   'auto'  — Whisper auto-detects (recommended default).
+ *   'en'    — Explicit English speech (preserves exact wording).
+ *   'hi','te','ta','kn','bn','mr','gu','ml','pa','ur' — Explicit non-English speech.
+ *   NOTE: This must NEVER be set to the UI display language automatically.
+ */
+export function useSpeech(currentLanguage = 'en', { sourceSpeechLanguage = 'auto' } = {}) {
   // Mic states: 'idle' | 'listening' | 'processing' | 'stopped' | 'error'
   const [micState, setMicState] = useState('idle');
   const [micError, setMicError] = useState(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  // transcript is ALWAYS English text (Whisper output) regardless of UI language
   const [transcript, setTranscript] = useState('');
+  // transcriptWarning is set when Whisper reports low_confidence
+  const [transcriptWarning, setTranscriptWarning] = useState(null);
   const [speechSupported, setSpeechSupported] = useState(false);
   const [ttsSupported, setTtsSupported] = useState(false);
   const [availableVoices, setAvailableVoices] = useState([]);
@@ -35,6 +55,9 @@ export function useSpeech(currentLanguage = 'en') {
   const shouldListenRef = useRef(false);
   const onResultCallbackRef = useRef(null);
   const currentLangRef = useRef(currentLanguage);
+  // sourceSpeechLanguage ref — tracks the spoken mic language hint for Whisper.
+  // This is NOT the UI language. It stays 'auto' unless explicitly overridden by the user.
+  const sourceSpeechLangRef = useRef(sourceSpeechLanguage);
 
   // MediaRecorder refs
   const mediaRecorderRef = useRef(null);
@@ -52,6 +75,10 @@ export function useSpeech(currentLanguage = 'en') {
   useEffect(() => {
     currentLangRef.current = currentLanguage;
   }, [currentLanguage]);
+
+  useEffect(() => {
+    sourceSpeechLangRef.current = sourceSpeechLanguage;
+  }, [sourceSpeechLanguage]);
 
   useEffect(() => {
     const hasRecorder = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
@@ -244,7 +271,10 @@ export function useSpeech(currentLanguage = 'en') {
 
         try {
           const wavBlob = await encodeBlobToWav(rawBlob, 16000);
-          const res = await transcribeAudio(wavBlob, currentLangRef.current);
+          // Use sourceSpeechLangRef (spoken language hint) — NEVER the UI display language.
+          // 'auto' lets Whisper detect source language automatically.
+          // Whisper's task="translate" always returns English text.
+          const res = await transcribeAudio(wavBlob, sourceSpeechLangRef.current);
           const text = (res.transcript || '').trim();
 
           if (!text) {
@@ -253,7 +283,14 @@ export function useSpeech(currentLanguage = 'en') {
             return;
           }
 
+          // transcript is ALWAYS English (Whisper output). UI language does NOT affect this.
           setTranscript(text);
+          // Surface low-confidence warning so user can verify OTP, UPI IDs, amounts
+          if (res.low_confidence && res.confidence_warning) {
+            setTranscriptWarning(res.confidence_warning);
+          } else {
+            setTranscriptWarning(null);
+          }
           onResultCallbackRef.current?.(text);
           setMicState('stopped');
         } catch (err) {
@@ -337,7 +374,9 @@ export function useSpeech(currentLanguage = 'en') {
     isProcessing,
     isSpeaking,
     transcript,
+    transcriptWarning,
     setTranscript,
+    setTranscriptWarning,
     audioFrequencies,
     audioVolume,
     speechSupported,

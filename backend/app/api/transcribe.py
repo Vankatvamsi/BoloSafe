@@ -1,19 +1,21 @@
 """
-BoloSafe — Backend Local Whisper Transcription Endpoint
-=======================================================
-Provides 100% local, offline speech-to-text using faster-whisper (small model, CPU int8).
-Zero paid API keys, zero Google Speech servers, zero cloud transcription dependency.
+BoloSafe — Backend Local Whisper Speech-to-English Endpoint
+===========================================================
+Converts all microphone speech (English, Hindi, Telugu, Tamil, Bengali, Hinglish, etc.)
+into English text before entering the scam-analysis pipeline.
 
-Endpoints:
-  GET  /api/transcribe/status   — check availability and load local Whisper model
-  POST /api/transcribe          — upload 16 kHz mono WAV, receive verbatim transcript
+Architecture:
+  - selectedUiLanguage: controls UI, AI responses, and TTS (handled by analysis/UI APIs).
+  - sourceSpeechLanguage: optional spoken language hint ('auto' by default).
+  - transcriptionOutputLanguage: ALWAYS 'en' (English).
 
-Audio pipeline:
-  Microphone -> MediaRecorder -> Browser WAV Encoder (16 kHz mono 16-bit PCM)
-    -> POST /api/transcribe
-    -> soundfile.read() -> numpy float32 array (no ffmpeg needed)
-    -> faster-whisper (small, CPU int8, task="transcribe")
-    -> JSON { transcript, language, language_probability, duration_seconds, engine }
+Pipeline:
+  Microphone -> MediaRecorder -> 16 kHz Mono PCM WAV
+    -> POST /api/transcribe (source_language='auto')
+    -> faster-whisper (small, CPU int8)
+       - Non-English speech -> task="translate" -> English text
+       - English speech     -> task="transcribe" -> verbatim English text
+    -> JSON { transcript, transcription_output_language: "en", detected_source_language, ... }
 """
 
 import io
@@ -29,18 +31,13 @@ router = APIRouter(tags=["Transcription"])
 
 WHISPER_MODEL_SIZE = "small"
 
-# Lazy-loaded Whisper model
 _model = None
 _model_error = None
 _model_loading = False
 
 
 def _get_model():
-    """
-    Lazy-load faster-whisper 'small' model on CPU (int8).
-    Selected over 'tiny' (garbled Hindi) and 'base' (Urdu script for Hindi)
-    based on measured Hindi/Hinglish/English accuracy (~325 MB RAM delta).
-    """
+    """Lazy-load faster-whisper 'small' model on CPU (int8)."""
     global _model, _model_error, _model_loading
     if _model is not None:
         return _model, None
@@ -77,27 +74,28 @@ def _get_model():
 
 @router.get("/api/transcribe/status")
 async def transcribe_status():
-    """Check whether local Whisper transcription is available and ready."""
+    """Check whether local Whisper speech-to-English transcription is ready."""
     model, err = _get_model()
     return {
         "available": model is not None,
         "loading": _model_loading,
         "engine": f"faster-whisper-{WHISPER_MODEL_SIZE} (local CPU int8)" if model else "unavailable",
         "mode": "local",
+        "transcription_output_language": "en",
         "error": err,
-        "supported_languages": (
-            "en, hi, te, ta, kn, bn, mr, gu, ml, pa, ur (and Whisper auto-detect)"
+        "supported_source_languages": (
+            "auto, en, hi, te, ta, kn, bn, mr, gu, ml, pa, ur"
             if model else "none"
         ),
         "note": (
-            f"Local Whisper ({WHISPER_MODEL_SIZE}) loaded and ready."
+            f"Local Whisper ({WHISPER_MODEL_SIZE}) ready. All speech is converted to English for analysis."
             if model
             else (err or "Local Whisper model is unavailable.")
         ),
     }
 
 
-_LANG_MAP = {
+_SOURCE_LANG_MAP = {
     "auto": None,
     "en": "en",
     "hi": "hi",
@@ -110,24 +108,20 @@ _LANG_MAP = {
     "ml": "ml",
     "pa": "pa",
     "ur": "ur",
-    "or": None,
-    "as": None,
-    "sa": None,
-}
-
-_WHISPER_LANGS = {
-    "en", "hi", "te", "ta", "kn", "bn", "mr", "gu", "ml", "pa", "ur",
 }
 
 
 @router.post("/api/transcribe")
 async def transcribe_audio(
     audio: UploadFile = File(..., description="16 kHz mono 16-bit PCM WAV audio file"),
-    language: str = Form(default="en", description="Language code ('en', 'hi', 'auto', etc.)"),
+    source_language: str = Form(
+        default="auto",
+        description="Optional spoken source language ('auto', 'hi', 'en', 'te', etc.). Never UI language.",
+    ),
 ):
     """
-    Transcribe uploaded WAV audio verbatim using local faster-whisper.
-    Never translates, paraphrases, or removes repeated spoken words.
+    Convert spoken microphone audio (any supported language) into English text
+    for BoloSafe's cybersecurity analysis pipeline.
     """
     audio_bytes = await audio.read()
 
@@ -137,19 +131,13 @@ async def transcribe_audio(
             detail="Audio recording is too short or empty. Please speak for at least 1 second.",
         )
 
-    base_lang = language.split("-")[0].lower().strip() if language else "en"
-    if base_lang == "auto":
-        whisper_lang = None
-    else:
-        whisper_lang = _LANG_MAP.get(base_lang, base_lang)
-        if whisper_lang not in _WHISPER_LANGS:
-            whisper_lang = None
+    base_src = source_language.split("-")[0].lower().strip() if source_language else "auto"
+    whisper_src_lang = _SOURCE_LANG_MAP.get(base_src, None)
 
     model, err = _get_model()
     if model is None:
-        status_code = 503
         raise HTTPException(
-            status_code=status_code,
+            status_code=503,
             detail=err or "Local Whisper model is not available.",
         )
 
@@ -183,32 +171,82 @@ async def transcribe_audio(
 
         input_arg = audio_array if audio_array is not None else tmp_path
 
-        # Exact verbatim transcription settings:
-        # - task="transcribe": never translate Hindi/regional languages to English
-        # - vad_filter=False: preserve quiet words and sentence endings
-        # - condition_on_previous_text=False: avoid rewriting/suppressing repeated words
-        segments_gen, info = model.transcribe(
-            input_arg,
-            language=whisper_lang,
-            task="transcribe",
-            beam_size=5,
-            vad_filter=False,
-            condition_on_previous_text=False,
-            word_timestamps=False,
-        )
+        if whisper_src_lang == "en":
+            # Explicit English speech: preserve exact English wording
+            task_used = "transcribe"
+            segments_gen, info = model.transcribe(
+                input_arg,
+                language="en",
+                task="transcribe",
+                beam_size=5,
+                vad_filter=False,
+                condition_on_previous_text=False,
+                word_timestamps=False,
+            )
+            segments = list(segments_gen)
+        else:
+            # Auto-detect or explicit non-English speech -> translate to English
+            task_used = "translate"
+            segments_gen, info = model.transcribe(
+                input_arg,
+                language=whisper_src_lang,
+                task="translate",
+                beam_size=5,
+                vad_filter=False,
+                condition_on_previous_text=False,
+                word_timestamps=False,
+            )
+            segments = list(segments_gen)
 
-        transcript_parts = [seg.text.strip() for seg in segments_gen if seg.text.strip()]
-        transcript = " ".join(transcript_parts)
+            # If auto-detect confidently identified English, re-run verbatim transcribe
+            # so English wording and cybersecurity terms are preserved without translation drift.
+            if whisper_src_lang is None and info.language == "en" and info.language_probability >= 0.75:
+                task_used = "transcribe"
+                segments_gen, info = model.transcribe(
+                    input_arg,
+                    language="en",
+                    task="transcribe",
+                    beam_size=5,
+                    vad_filter=False,
+                    condition_on_previous_text=False,
+                    word_timestamps=False,
+                )
+                segments = list(segments_gen)
+
+        transcript_parts = [seg.text.strip() for seg in segments if seg.text.strip()]
+        english_text = " ".join(transcript_parts)
+
+        avg_logprob = (
+            sum(getattr(s, "avg_logprob", -0.3) for s in segments) / len(segments)
+            if segments
+            else -2.0
+        )
+        low_confidence = bool(
+            not english_text
+            or info.language_probability < 0.60
+            or avg_logprob < -1.0
+        )
+        confidence_warning = None
+        if low_confidence and english_text:
+            confidence_warning = (
+                "Audio or translation confidence is low. Please review OTP, UPI, KYC, URLs, "
+                "and amounts in the English text box before analyzing."
+            )
 
         logger.info(
-            f"Whisper ({WHISPER_MODEL_SIZE}) req_lang={whisper_lang} det={info.language} "
-            f"({info.language_probability:.2f}) dur={duration_s}s -> '{transcript[:80]}'"
+            f"Whisper ({WHISPER_MODEL_SIZE}) src_req={whisper_src_lang or 'auto'} "
+            f"det={info.language} ({info.language_probability:.2f}) task={task_used} "
+            f"avg_logprob={avg_logprob:.2f} -> '{english_text[:90]}'"
         )
 
         return {
-            "transcript": transcript,
-            "language": info.language,
+            "transcript": english_text,
+            "transcription_output_language": "en",
+            "detected_source_language": info.language,
             "language_probability": round(info.language_probability, 3),
+            "task_used": task_used,
+            "low_confidence": low_confidence,
+            "confidence_warning": confidence_warning,
             "duration_seconds": duration_s,
             "engine": f"faster-whisper-{WHISPER_MODEL_SIZE} (local)",
         }

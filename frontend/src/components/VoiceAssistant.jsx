@@ -8,6 +8,12 @@ import RiskBadge from './RiskBadge';
 export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMessageText }) {
   const t = getT(currentLanguage);
   const langObj = LANGUAGES.find(l => l.code === currentLanguage) || LANGUAGES[0];
+
+  // sourceSpeechLanguage: the language the user SPEAKS into the mic.
+  // Always defaults to 'auto' (Whisper auto-detect).
+  // This is NEVER automatically set to currentLanguage (UI language).
+  const [sourceSpeechLanguage, setSourceSpeechLanguage] = useState('auto');
+
   const { 
     micState, 
     micError,
@@ -16,7 +22,9 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
     isProcessing,
     isSpeaking, 
     transcript, 
-    setTranscript, 
+    transcriptWarning,
+    setTranscript,
+    setTranscriptWarning,
     audioFrequencies,
     audioVolume,
     speechSupported, 
@@ -24,7 +32,7 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
     stopListening, 
     speak, 
     stopSpeaking 
-  } = useSpeech(currentLanguage);
+  } = useSpeech(currentLanguage, { sourceSpeechLanguage });
 
   const [inputQuery, setInputQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -49,10 +57,12 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
     if (isListening) {
       stopListening();
     } else {
-      // Clear previous query on new mic session so speech appears immediately
+      // Clear previous query and transcript warning on new mic session
       setInputQuery('');
       setTranscript('');
+      setTranscriptWarning(null);
       startListening((recognizedText) => {
+        // recognizedText is ALWAYS English (Whisper translate output)
         setInputQuery(recognizedText);
       });
     }
@@ -77,6 +87,7 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
     setMessages(prev => [...prev, userMsg]);
     setInputQuery('');
     setTranscript('');
+    setTranscriptWarning(null);
     setLoading(true);
 
     try {
@@ -271,6 +282,16 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
           </div>
         )}
 
+        {/* Low-confidence translation warning — verify OTP/UPI/amounts */}
+        {transcriptWarning && (
+          <div className="mx-6 mt-3 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/40 flex items-start gap-2.5 text-xs text-amber-200">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
+            <span>
+              <strong>Translation confidence low —</strong> {transcriptWarning}
+            </span>
+          </div>
+        )}
+
         {/* Message History Feed */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
           {messages.map((m) => {
@@ -398,7 +419,7 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
           {isProcessing && (
             <div className="mb-3 p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center gap-2.5 text-xs text-cyan-200">
               <Loader2 className="w-4 h-4 animate-spin text-cyan-400 shrink-0" />
-              <span>Transcribing your speech locally ({langObj.native})…</span>
+              <span>Transcribing speech to English via local Whisper…</span>
             </div>
           )}
 
@@ -411,12 +432,12 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
                   ? 'bg-red-500 text-white shadow-lg shadow-red-500/40 scale-105 animate-pulse'
                   : 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/20 hover:shadow-cyan-500/40 hover:scale-105'
               }`}
-              title={isListening ? "Stop listening" : "Tap to speak in " + langObj.native}
+              title={isListening ? "Stop listening" : "Tap to speak (auto-detected language)"}
             >
               {isListening ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5" />}
             </button>
 
-            {/* Text input — also displays real-time speech transcript */}
+            {/* Text input — displays English transcript from Whisper */}
             <div className="relative flex-1">
               <input
                 type="text"
@@ -429,7 +450,7 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
                   if (e.key === 'Enter') handleSend();
                 }}
                 placeholder={isListening
-                  ? `Listening in ${langObj.native}… words will appear here as you speak`
+                  ? `Recording… English transcript will appear here when you stop`
                   : t.askAssistantPlaceholder}
                 className="w-full py-3.5 pl-4 pr-12 rounded-2xl bg-navy-850/80 border border-white/10 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500 transition-colors"
               />
@@ -443,13 +464,37 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab, onCheckMe
               </button>
             </div>
           </div>
-          
-          <div className="mt-2 text-center">
+
+          {/* Speech Language Selector */}
+          <div className="mt-2.5 flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2 text-[11px] text-slate-400">
+              <span>🎙️ Speak in:</span>
+              <select
+                value={sourceSpeechLanguage}
+                onChange={(e) => setSourceSpeechLanguage(e.target.value)}
+                disabled={isListening || isProcessing}
+                className="bg-navy-850/80 border border-white/10 text-slate-200 text-[11px] rounded-lg px-2 py-1 focus:outline-none focus:border-cyan-500 disabled:opacity-50"
+                title="Select the language you will speak. Whisper will translate it to English."
+              >
+                <option value="auto">Auto-detect</option>
+                <option value="en">English</option>
+                <option value="hi">Hindi (हिन्दी)</option>
+                <option value="te">Telugu (తెలుగు)</option>
+                <option value="ta">Tamil (தமிழ்)</option>
+                <option value="kn">Kannada (ಕನ್ನಡ)</option>
+                <option value="bn">Bengali (বাংলা)</option>
+                <option value="mr">Marathi (मराठी)</option>
+                <option value="gu">Gujarati (ગુજરાતી)</option>
+                <option value="ml">Malayalam (മലയാളം)</option>
+                <option value="pa">Punjabi (ਪੰਜਾਬੀ)</option>
+              </select>
+              <span className="text-slate-500">→ English text in box</span>
+            </div>
             <span className="text-[11px] text-slate-500">
-              🎙️ Click mic → speak → words appear in box → press Send or Enter.
-              Works in Chrome/Edge. TTS reads responses aloud.
+              AI response in {langObj.native}
             </span>
           </div>
+
 
         </div>
 

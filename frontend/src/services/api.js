@@ -86,10 +86,20 @@ export async function getTranscribeStatus() {
   }
 }
 
-export async function transcribeAudio(wavBlob, language = 'en') {
+/**
+ * Transcribe microphone audio to English text via local faster-whisper.
+ *
+ * @param {Blob} wavBlob        - 16 kHz mono PCM WAV blob from MediaRecorder + wavEncoder
+ * @param {string} sourceLang   - Optional spoken language hint ('auto', 'hi', 'en', 'te', etc.).
+ *                                This is the SOURCE speech language, NOT the UI display language.
+ *                                Default 'auto' lets Whisper detect automatically.
+ * @returns {Promise<object>}   - { transcript, transcription_output_language, detected_source_language,
+ *                                  low_confidence, confidence_warning, task_used, ... }
+ */
+export async function transcribeAudio(wavBlob, sourceLang = 'auto') {
   const formData = new FormData();
   formData.append('audio', wavBlob, 'recording.wav');
-  formData.append('language', language);
+  formData.append('source_language', sourceLang);
 
   const res = await fetch(`${API_BASE}/transcribe`, {
     method: 'POST',

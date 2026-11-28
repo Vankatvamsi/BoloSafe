@@ -9,7 +9,7 @@ import RiskBadge from './RiskBadge';
 export default function MessageScanner({ currentLanguage, onScanComplete }) {
   const t = getT(currentLanguage);
   const langObj = LANGUAGES.find(l => l.code === currentLanguage) || LANGUAGES[0];
-  const { isListening, startListening, stopListening, speak } = useSpeech(currentLanguage);
+  const { isListening, startListening, stopListening, speak } = useSpeech(currentLanguage, { sourceSpeechLanguage: 'auto' });
 
   const [messageText, setMessageText] = useState('');
   const [loading, setLoading] = useState(false);
