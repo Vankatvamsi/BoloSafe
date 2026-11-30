@@ -7,20 +7,20 @@ and fallback message templates for friendly explanations in user's selected lang
 from typing import Dict, List, Tuple
 
 SUPPORTED_LANGUAGES = [
-    {"code": "en", "name": "English", "native_name": "English", "speech_recognition": True, "text_to_speech": True, "voice_support_level": "Full Voice Support"},
-    {"code": "hi", "name": "Hindi", "native_name": "हिन्दी", "speech_recognition": True, "text_to_speech": True, "voice_support_level": "Full Voice Support"},
-    {"code": "te", "name": "Telugu", "native_name": "తెలుగు", "speech_recognition": True, "text_to_speech": True, "voice_support_level": "Full Voice Support"},
-    {"code": "ta", "name": "Tamil", "native_name": "தமிழ்", "speech_recognition": True, "text_to_speech": True, "voice_support_level": "Full Voice Support"},
-    {"code": "kn", "name": "Kannada", "native_name": "ಕನ್ನಡ", "speech_recognition": True, "text_to_speech": True, "voice_support_level": "Full Voice Support"},
-    {"code": "bn", "name": "Bengali", "native_name": "বাংলা", "speech_recognition": True, "text_to_speech": True, "voice_support_level": "Full Voice Support"},
-    {"code": "mr", "name": "Marathi", "native_name": "मराठी", "speech_recognition": True, "text_to_speech": True, "voice_support_level": "Full Voice Support"},
-    {"code": "gu", "name": "Gujarati", "native_name": "ગુજરાતી", "speech_recognition": True, "text_to_speech": True, "voice_support_level": "Full Voice Support"},
-    {"code": "ml", "name": "Malayalam", "native_name": "മലയാളം", "speech_recognition": True, "text_to_speech": True, "voice_support_level": "Full Voice Support"},
-    {"code": "pa", "name": "Punjabi", "native_name": "ਪੰਜਾਬੀ", "speech_recognition": True, "text_to_speech": True, "voice_support_level": "Full Voice Support"},
-    {"code": "or", "name": "Odia", "native_name": "ଓଡ଼ିଆ", "speech_recognition": False, "text_to_speech": False, "voice_support_level": "Text Analysis (Voice Engine Limited in Browsers)"},
-    {"code": "as", "name": "Assamese", "native_name": "অসমীয়া", "speech_recognition": False, "text_to_speech": False, "voice_support_level": "Text Analysis (Voice Engine Limited in Browsers)"},
-    {"code": "ur", "name": "Urdu", "native_name": "اردو", "speech_recognition": True, "text_to_speech": True, "voice_support_level": "Full Voice Support"},
-    {"code": "sa", "name": "Sanskrit", "native_name": "संस्कृतम्", "speech_recognition": False, "text_to_speech": False, "voice_support_level": "Text Analysis"}
+    {"code": "en", "name": "English", "native_name": "English", "tts_locale": "en-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"},
+    {"code": "hi", "name": "Hindi", "native_name": "हिन्दी", "tts_locale": "hi-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"},
+    {"code": "te", "name": "Telugu", "native_name": "తెలుగు", "tts_locale": "te-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"},
+    {"code": "ta", "name": "Tamil", "native_name": "தமிழ்", "tts_locale": "ta-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"},
+    {"code": "kn", "name": "Kannada", "native_name": "ಕನ್ನಡ", "tts_locale": "kn-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"},
+    {"code": "bn", "name": "Bengali", "native_name": "বাংলা", "tts_locale": "bn-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"},
+    {"code": "mr", "name": "Marathi", "native_name": "मराठी", "tts_locale": "mr-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"},
+    {"code": "gu", "name": "Gujarati", "native_name": "ગુજરાતી", "tts_locale": "gu-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"},
+    {"code": "ml", "name": "Malayalam", "native_name": "മലയാളം", "tts_locale": "ml-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"},
+    {"code": "pa", "name": "Punjabi", "native_name": "ਪੰਜਾਬੀ", "tts_locale": "pa-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"},
+    {"code": "or", "name": "Odia", "native_name": "ଓଡ଼ିଆ", "tts_locale": "or-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"},
+    {"code": "as", "name": "Assamese", "native_name": "অসমীয়া", "tts_locale": "as-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"},
+    {"code": "ur", "name": "Urdu", "native_name": "اردو", "tts_locale": "ur-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"},
+    {"code": "sa", "name": "Sanskrit", "native_name": "संस्कृतम्", "tts_locale": "sa-IN", "speech_recognition": True, "text_to_speech": None, "voice_support_level": "Detected at runtime from browser/provider voices"}
 ]
 
 # Multilingual keywords dictionary for detecting cyberthreats across Hindi, Telugu, Odia, Bengali, Tamil, etc. and Romanized variations
@@ -116,6 +116,17 @@ LOCALIZED_SUMMARIES = {
         "SUSPICIOUS": "జాగ్రత్త! ఈ సందేశంలో అనుమానాస్పద సంకేతాలు గుర్తించబడ్డాయి. స్పందించే ముందు మీ బ్యాంకును సంప్రదించండి.",
         "LOW": "ఈ సందేశంలో స్పష్టమైన మోసపూరిత సంకేతాలు కనిపించలేదు. అయినప్పటికీ, తెలియని వ్యక్తులతో ఆర్థిక వివరాలు పంచుకోవద్దు."
     },
+    "bn": {"HIGH":"সতর্কতা! এই বার্তায় স্পষ্ট জালিয়াতির লক্ষণ আছে। লিংক খুলবেন না এবং OTP/UPI PIN দেবেন না।","SUSPICIOUS":"সতর্ক থাকুন! সন্দেহজনক লক্ষণ আছে। পদক্ষেপ নেওয়ার আগে ব্যাংক বা অফিসিয়াল প্রতিষ্ঠানকে যাচাই করুন।","LOW":"কোন স্পষ্ট ক্ষতিকর লক্ষণ পাওয়া যায়নি। তারপরও সতর্ক থাকুন এবং আর্থিক তথ্য কারও সাথে শেয়ার করবেন না।"},
+    "ta": {"HIGH":"எச்சரிக்கை! இந்தச் செய்தியில் மோசடி அறிகுறிகள் உள்ளன. எந்த இணைப்பையும் கிளிக் செய்யாதீர்கள் அல்லது OTP/PIN பகிராதீர்கள்.","SUSPICIOUS":"கவனமாக இருக்கவும்! சந்தேகத்திற்குரிய அறிகுறிகள் உள்ளன. செயல்படுமுன் வங்கியை நேரடியாகச் சரிபார்க்கவும்.","LOW":"தெளிவான தீங்கிழைக்கும் அறிகுறிகள் இல்லை. எப்போதும் எச்சரிக்கையாக இருக்கவும்."},
+    "kn": {"HIGH":"ಎಚ್ಚರಿಕೆ! ಈ ಸಂದೇಶದಲ್ಲಿ ಮೋಸದ duidelijk संकेतಗಳಿವೆ. ಲಿಂಕ್‌ಗಳನ್ನು ಕ್ಲಿಕ್ ಮಾಡಬೇಡಿ ಮತ್ತು OTP/PIN ಹಂಚಬೇಡಿ.","SUSPICIOUS":"ಜಾಗರೂಕರಾಗಿರಿ! ಸಂದೇಹಾಸ್ಪದ संकेतಗಳಿವೆ. ಕ್ರಮ ತೆಗೆದುಕೊಳ್ಳುವ ಮುನ್ನ ಬ್ಯಾಂಕ್ ಪರಿಶೀಲಿಸಿ.","LOW":"ಸ್ಪಷ್ಟ ದುರುದ್ದೇಶದ संकेतಗಳಿಲ್ಲ. ಆದರೂ ಎಚ್ಚರಿಕೆಯಿಂದಿರಿ."},
+    "mr": {"HIGH":"चेतावणी! या संदेशात फसवणुकीची स्पष्ट चिन्हे आहेत. कोणत्याही लिंकवर क्लिक करू नका आणि OTP/PIN शेअर करू नका.","SUSPICIOUS":"सावध रहा! संशयास्पद संकेत आढळले आहेत. कृतीपूर्वी बँकेशी थेट पडताळा घ्या.","LOW":"स्पष्ट धोक्याची चिन्हे आढळली नाहीत. तरीही सावध रहा."},
+    "gu": {"HIGH":"ચેતવણી! આ સંદેશમાં धोखાધડીના स्पष्ट સંકેતો છે. કોઈ લિંક પર ક્લિક ન કરો અને OTP/PIN શેર ન કરો.","SUSPICIOUS":"સાવધ રહો! સંશયાસ્પદ સંકેત મળ્યા છે. કાર્યવાહી પહેલાં બેંક સાથે સીધું ચકાસો.","LOW":"કોઈ स्पष्ट દૂષિત સંકેત મળ્યો નથી. છતાં સાવચેતી રાખો."},
+    "ml": {"HIGH":"മുന്നറിയിപ്പ്! ഈ സന്ദേശത്തിൽ വഞ്ചനയുടെ واضح അടയാളങ്ങളുണ്ട്. ലിങ്കുകളിൽ ക്ലിക്ക് ചെയ്യരുത്, OTP/PIN പങ്കിടരുത്.","SUSPICIOUS":"ശ്രദ്ധിക്കുക! സംശയാസ്പദമായ അടയാളങ്ങൾ കണ്ടെത്തി. നടപടി മുന്നോട്ട് പോകുമ്പോൾ ബാങ്കുമായി നേരിട്ട് സ്ഥിരീകരിക്കുക.","LOW":"വ്യക്തമായ തിന്മയുടെ അടയാളങ്ങളില്ല. എങ്കിലും सावധRemain."},
+    "pa": {"HIGH":"ਚੇਤਾਵਨੀ! ਇਸ ਸੁਨੇਹੇ ਵਿੱਚ ਘਪਲੇ ਦੇ ਸਪਸ਼ਟ ਸੰਕੇਤ ਹਨ। ਲਿੰਕਾਂ 'ਤੇ ਕਲਿੱਕ ਨਾ ਕਰੋ ਅਤੇ OTP/PIN ਸਾਂਝਾ ਨਾ ਕਰੋ।","SUSPICIOUS":"ਸਾਵਧਾਨ ਰਹੋ! ਸ਼ੱਕੀ ਸੰਕੇਤ ਮਿਲੇ ਹਨ। ਕਾਰਵਾਈ ਤੋਂ ਪਹਿਲਾਂ ਬੈਂਕ ਨਾਲ ਸਿੱਧਾ ਪੁਸ਼ਟੀ ਕਰੋ।","LOW":"ਕੋਈ ਸਪਸ਼ਟ ਖਤਰਨਾਕ ਸੰਕੇਤ ਨਹੀਂ ਮਿਲੇ। ਫਿਰ ਵੀ ਸਾਵਧਾਨ ਰਹੋ।"},
+    "or": {"HIGH":"ସତର୍କତା! ଏହି ସନ୍ଦେଶରେ ଠକାମିର ସ୍ପଷ୍ଟ ସଙ୍କେତ ଅଛି। ଲିଙ୍କକୁ କ୍ଲିକ୍ କରନ୍ତୁ ନାହିଁ, OTP/PIN ସେୟାର୍ କରନ୍ତୁ ନାହିଁ।","SUSPICIOUS":"ସତର୍କ ରୁହନ୍ତୁ! ସନ୍ଦେହଜନକ ସଙ୍କେତ ମିଳିଛି। ପଦକ୍ଷେପ ପୂର୍ବରୁ ବ୍ୟାଙ୍କ ସହ ସିଧାସଳଖ ଯାଞ୍ଚ କରନ୍ତୁ।","LOW":"ସ୍ପଷ୍ଟ ଘାତକ ସଙ୍କେତ ମିଳିନାହିଁ। ତଥାପି ସତର୍କ ରୁହନ୍ତୁ।"},
+    "as": {"HIGH":"সাৱধান! এই বাৰ্তাত প্ৰতাৰণাৰ স্পষ্ট সংকেত আছে। লিংকত ক্লিক নকৰিব আৰু OTP/PIN অংশীদাৰী নকৰিব।","SUSPICIOUS":"সাৱধান থাকক! সন্দেহজনক সংকেত পোৱা গৈছে। কাৰ্য্যৰ আগতে বেংকৰ সৈতে পোনপটীয়াকৈ নিশ্চিত কৰক।","LOW":"স্পষ্ট ক্ষতিকাৰক সংকেত পোৱা নগ’ল। তথাপিও সাৱধান থাকিব।"},
+    "ur": {"HIGH":"انتباہ! اس پیغام میں فراڈ کی واضح علامات ہیں۔ کسی لنک پر کلک نہ کریں اور OTP/PIN شیئر نہ کریں۔","SUSPICIOUS":"احتیاط کریں! مشکوک علامات ملی ہیں۔ اقدام سے پہلے اپنے بینک سے براہ راست تصدیق کریں۔","LOW":"کوئی واضح نقصان دہ علامت نہیں ملی۔ بہرحال احتیاط برتیں۔"},
+    "sa": {"HIGH":"चेतावनी! अस्मिन् सन्देशे प्रवञ्चनायाः स्पष्टाः सङ्केताः सन्ति। बन्धेषु न क्लीक कुरुत, OTP/PIN न ददात।","SUSPICIOUS":"सावधानं भवत! संशयास्पदाः सङ्केताः प्राप्ताः। कार्यात् पूर्वं बैङ्केण साकं प्रमाणयत।","LOW":"स्पष्टाः दुष्टसङ्केताः न प्राप्ताः। तथापि सावधानं भवत।"},
     "en": {
         "HIGH": "WARNING! High risk of fraud or scam detected. Do not click any links, never enter your UPI PIN, and do not share any OTP.",
         "SUSPICIOUS": "CAUTION! Suspicious indicators detected. Independently verify with your bank or the official entity before taking any action.",
@@ -346,6 +357,21 @@ def get_localized_url_recommendations(risk_level: str, lang_code: str) -> List[s
             "సున్నితమైన వివరాలు ఇచ్చే ముందు URL సరైనదేనా అని నిర్ధారించుకోండి.",
             "లాగిన్ అయ్యేటప్పుడు 2FA భద్రతను ఉపయోగించండి."
         ]
+    native_url_recommendations = {
+        "bn": ["এই ওয়েবসাইট খুলবেন না।","OTP, PIN বা ব্যাংক তথ্য দেবেন না।","পেমেন্ট হয়ে থাকলে 1930 নম্বরে কল করুন।"],
+        "ta": ["இந்த இணையதளத்தை திறக்காதீர்கள்.","OTP, PIN அல்லது வங்கி தகவலை வழங்காதீர்கள்.","பணம் சென்றிருந்தால் 1930 அழைக்கவும்."],
+        "kn": ["ಈ ವೆಬ್‌ಸೈಟ್ ತೆರೆಯಬೇಡಿ.","OTP, PIN ಅಥವಾ ಬ್ಯಾಂಕ್ ವಿವರ ನೀಡಬೇಡಿ.","ಹಣ ಪಾವತಿ ಆಗಿದ್ದರೆ 1930 ಕರೆ ಮಾಡಿ."],
+        "mr": ["हे वेबसाइट उघडू नका.","OTP, PIN किंवा बैंक तपशील द्या नका.","पेमेंट झाले असल्यास 1930 वर कॉल करा."],
+        "gu": ["આ વેબસાઇટ ખોલશો નહીં.","OTP, PIN અથવા બેંક માહિતી આપશો નહીં.","પેમેન્ટ થઈ ગઈ હોય તો 1930 પર કૉલ કરો."],
+        "ml": ["ഈ വെബ്സൈറ്റ് തുറക്കരുത്.","OTP, PIN അല്ലെങ്കിൽ ബാങ്ക് വിവരങ്ങൾ നൽകരുത്.","പണം പോയിട്ടുണ്ടെങ്കിൽ 1930 ൽ വിളിക്കുക."],
+        "pa": ["ਇਹ ਵੈੱਬਸਾਈਟ ਨਾ ਖੋਲ੍ਹੋ.","OTP, PIN ਜਾਂ ਬੈਂਕ ਜਾਣਕਾਰੀ ਨਾ ਦਿਓ.","ਭੁਗਤਾਨ ਹੋਇਆ ਹੈ ਤਾਂ 1930 'ਤੇ ਕਾਲ ਕਰੋ."],
+        "or": ["ଏହି ୱେବସାଇଟ୍ ଖୋଲନ୍ତୁ ନାହିଁ.","OTP, PIN କିମ୍ବା ବ୍ୟାଙ୍କ ତଥ୍ୟ ଦିଅନ୍ତୁ ନାହିଁ.","ପେମେଣ୍ଟ ହୋଇଥିଲେ 1930 କୁ କଲ କରନ୍ତୁ."],
+        "as": ["এই ৱেবচাইট নুখুলিব.","OTP, PIN বা বেংক তথ্য নিদিব.","পেমেন্ট হৈ গ'লে 1930ত কল কৰক."],
+        "ur": ["یہ ویب سائٹ نہ کھولیں۔","OTP، PIN یا بینک کی معلومات نہ دیں۔","ادائیگی ہوئی ہو تو 1930 پر کال کریں۔"],
+        "sa": ["इदं जालस्थलं न उद्घाटयत।","OTP, PIN वा बैङ्कसूचनां न ददात।","पैसा प्रेषितः चेत् 1930 सम्पर्कयत।"]
+    }
+    if lang_code in native_url_recommendations:
+        return native_url_recommendations[lang_code]
     return []
 
 
@@ -362,6 +388,21 @@ def get_localized_url_tips(lang_code: str) -> List[str]:
             "అనుమానాస్పద లింక్‌లను నేరుగా తెరవవద్దు. మీ అధికారిక బ్యాంక్ పోర్టల్‌ను బుక్‌మార్క్ చేసుకోండి.",
             "అధికారిక భారత ప్రభుత్వ వెబ్‌సైట్‌లు ఎప్పుడూ '.gov.in' లేదా '.nic.in' తో ముగుస్తాయి."
         ]
+    native_url_tips = {
+        "bn": ["HTTPS মানে সাইট বিশ্বস্ত—তা নয়।",".gov.in-এ সরকারি সাইট খুঁজুন।","সন্দেহজনক লিংক সরাসরি খুলবেন না।"],
+        "ta": ["HTTPS என்பது இணைப்பு பாதுகாப்பு மட்டுமே, தளம் நம்பகமானதல்ல.","அதிகாரப்பூர்வ தளத்தை நேரடியாகத் திறக்கவும்.","சந்தேகமான இணைப்பை திறக்காதீர்கள்."],
+        "kn": ["HTTPS ಎಂದರೆ ಸಂಪರ್ಕ ಎನ್ಕ್ರಿಪ್ಟ್ ಮಾತ್ರ.","ಅಧಿಕೃತ ಬ್ಯಾಂಕ್ ಸೈಟ್ ನೇರವಾಗಿ ಓಪನ್ ಮಾಡಿ.","ಸಂದೇಹಾಸ್ಪದ ಲಿಂಕ್ ತೆರೆಯಬೇಡಿ."],
+        "mr": ["HTTPS म्हणजे फक्त कनेक्शन सुरक्षित, साइट खरी नाही.","सरकारी पोर्टल .gov.in वर आहेत.","संशयास्पद लिंक थेट उघडू नका."],
+        "gu": ["HTTPS એટલે ફક્ત એન્ક્રિપ્શન, વિશ્વસનીયતા નહીં.","સરકારી સાઇટ .gov.in પર છે.","શંકાસ્પદ લિંક સીધી ખોલશો નહીં."],
+        "ml": ["HTTPS എന്നത് എൻക്രിപ്ഷൻ മാത്രമാണ്.","സർക്കാർ പോർട്ടലുകൾ .gov.in ൽ ആണ്.","സംശയാസ്പദ ലിങ്കുകൾ തുറക്കരുത്."],
+        "pa": ["HTTPS ਦਾ ਮਤਲਬ ਸਿਰਫ਼ ਐਨਕ੍ਰਿਪਸ਼ਨ ਹੈ।",".gov.in ਸਰਕਾਰੀ ਸਾਈਟ ਹੈ।","ਸ਼ੱਕੀ ਲਿੰਕ ਸਿੱਧਾ ਨਾ ਖੋਲ੍ਹੋ."],
+        "or": ["HTTPS ଅର୍ଥ କେବଳ ସଂଯୋଗ ସୁରକ୍ଷା।","ସରକାରୀ ପୋର୍ଟାଲ .gov.in ରେ ଅଛି।","ସନ୍ଦେହଜନକ ଲିଙ୍କ ଖୋଲନ୍ତୁ ନାହିଁ."],
+        "as": ["HTTPS মানে কেৱল এনক্ৰিপচন।","চৰকাৰী পোৰ্টাল .gov.inত থাকে।","সন্দেহজনক লিংক নুখুলিব."],
+        "ur": ["HTTPS صرف کنکشن کی انکرپشن ہے۔","سرکاری پورٹل .gov.in پر ہوتے ہیں۔","مشکوک لنک نہ کھولیں۔"],
+        "sa": ["HTTPS केवलम् एन्क्रिप्शनं सूचयति।","सरकारी-जालस्थलानि .gov.in मध्ये सन्ति।","संशयास्पद-बन्धं न उद्घाटयत।"]
+    }
+    if lang_code in native_url_tips:
+        return native_url_tips[lang_code]
     return [
         "CRITICAL: An HTTPS padlock ONLY means the connection is encrypted, NOT that the website is trustworthy. Over 80% of modern phishing sites use HTTPS.",
         "Never open suspicious links directly. Bookmark your genuine bank and government portals.",

@@ -1,6 +1,6 @@
 """
 Supported languages router.
-Returns details on available languages, native titles, and speech support capability.
+Returns language metadata and canonical TTS locales; voice availability is checked separately at runtime.
 """
 
 from fastapi import APIRouter
@@ -13,5 +13,5 @@ async def get_languages():
     return {
         "total": len(SUPPORTED_LANGUAGES),
         "languages": SUPPORTED_LANGUAGES,
-        "note": "Voice recognition and synthesis depend on the user's browser/OS voice capabilities. Full fallback to text is provided for all languages."
+        "note": "Text-to-speech availability is detected at runtime from installed browser voices and the optional configured TTS provider."
     }

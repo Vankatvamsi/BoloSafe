@@ -1,5 +1,5 @@
 /**
- * useSpeech.js — BoloSafe Local Whisper Speech Hook
+ * useSpeech.js — BoloSafe Local Whisper and multilingual TTS hook
  *
  * Three-language-concept architecture:
  *   A. currentLanguage      — UI display language (selectedUiLanguage). Controls TTS voice.
@@ -8,22 +8,29 @@
  *   C. transcript           — ALWAYS English text output from Whisper translate/transcribe.
  *
  * Pipeline:
- *   Microphone -> MediaRecorder -> Browser WAV Encoder (16 kHz Mono PCM)
+ *   Microphone -> MediaRecorder -> original browser audio container
  *     -> POST /api/transcribe (source_language=sourceSpeechLanguage, local faster-whisper)
- *     -> English transcript in textbox (transcription_output_language is always "en")
+ *     -> backend decodes to 16 kHz mono PCM -> English transcript in textbox
  *
  * Features:
  *   - 100% Local Whisper STT (zero Google Speech API, zero Browser SpeechRecognition).
  *   - Real-time Web Audio API AnalyserNode waveform driven by genuine mic audio.
- *   - Browser SpeechSynthesis TTS in selectedUiLanguage (currentLanguage).
+ *   - Matching browser voice TTS or optional backend Azure Speech in currentLanguage.
+ *   - Runtime voice availability; no cross-language or English fallback.
  *   - Full cleanup of MediaStream tracks, AudioContext, and animation frames.
  *   - Confidence warning exported when Whisper reports low_confidence (verify OTP/UPI/amounts).
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { LANGUAGES } from '../utils/translations';
-import { getTranscribeStatus, transcribeAudio } from '../services/api';
-import { encodeBlobToWav } from '../utils/wavEncoder';
+import { getTranscribeStatus, getTtsVoices, transcribeAudio } from '../services/api';
+import { cancelSpeech, speakText } from '../services/tts';
+import {
+  getLanguageVoice,
+  getProviderVoice,
+  getTtsAvailability,
+  loadBrowserVoices
+} from '../utils/tts';
 
 /**
  * @param {string} currentLanguage      - selectedUiLanguage BCP-47 code (controls TTS voice).
@@ -47,6 +54,11 @@ export function useSpeech(currentLanguage = 'en', { sourceSpeechLanguage = 'auto
   const [speechSupported, setSpeechSupported] = useState(false);
   const [ttsSupported, setTtsSupported] = useState(false);
   const [availableVoices, setAvailableVoices] = useState([]);
+  const [providerStatus, setProviderStatus] = useState({
+    loading: true,
+    azure_enabled: false,
+    voices: []
+  });
   const [whisperStatus, setWhisperStatus] = useState({ available: null, loading: false, engine: 'checking' });
 
   // Web Audio API frequency bars (6 bands, 3px-26px)
@@ -59,6 +71,10 @@ export function useSpeech(currentLanguage = 'en', { sourceSpeechLanguage = 'auto
   // sourceSpeechLanguage ref — tracks the spoken mic language hint for Whisper.
   // This is NOT the UI language. It stays 'auto' unless explicitly overridden by the user.
   const sourceSpeechLangRef = useRef(sourceSpeechLanguage);
+  const providerStatusRef = useRef(providerStatus);
+  const providerRequestRef = useRef(null);
+  const lastSpeechRef = useRef(null);
+  const speakRequestRef = useRef(0);
 
   // MediaRecorder refs
   const mediaRecorderRef = useRef(null);
@@ -81,27 +97,64 @@ export function useSpeech(currentLanguage = 'en', { sourceSpeechLanguage = 'auto
     sourceSpeechLangRef.current = sourceSpeechLanguage;
   }, [sourceSpeechLanguage]);
 
+  const refreshTtsProvider = useCallback(() => {
+    setProviderStatus((previous) => ({ ...previous, loading: true, error: null }));
+    const request = getTtsVoices()
+      .then((status) => {
+        const next = { ...status, loading: false, error: null };
+        providerStatusRef.current = next;
+        setProviderStatus(next);
+        return next;
+      })
+      .catch((error) => {
+        const next = {
+          loading: false,
+          azure_enabled: false,
+          voices: [],
+          error: error.message || 'Could not check the optional TTS provider.'
+        };
+        providerStatusRef.current = next;
+        setProviderStatus(next);
+        return next;
+      });
+    providerRequestRef.current = request;
+    return request;
+  }, []);
+
   useEffect(() => {
     const hasRecorder = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
     setSpeechSupported(hasRecorder);
 
+    const synthesis = window.speechSynthesis;
+    let loadVoices = null;
     if ('speechSynthesis' in window) {
       setTtsSupported(true);
-      const loadVoices = () => setAvailableVoices(window.speechSynthesis.getVoices());
+      loadVoices = () => setAvailableVoices(synthesis.getVoices());
       loadVoices();
-      window.speechSynthesis.onvoiceschanged = loadVoices;
+      synthesis.addEventListener?.('voiceschanged', loadVoices);
     }
 
     getTranscribeStatus().then((status) => {
       setWhisperStatus(status);
     });
+    refreshTtsProvider();
 
     return () => {
       shouldListenRef.current = false;
       _stopMediaRecorderOnly();
       _stopVisualizer();
+      if (loadVoices) synthesis.removeEventListener?.('voiceschanged', loadVoices);
+      speakRequestRef.current += 1;
+      cancelSpeech(false);
     };
-  }, []);
+  }, [refreshTtsProvider]);
+
+  useEffect(() => {
+    speakRequestRef.current += 1;
+    cancelSpeech();
+    setIsSpeaking(false);
+    setTtsError(null);
+  }, [currentLanguage]);
 
   function _stopMediaRecorderOnly() {
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
@@ -271,11 +324,10 @@ export function useSpeech(currentLanguage = 'en', { sourceSpeechLanguage = 'auto
         setMicError(null);
 
         try {
-          const wavBlob = await encodeBlobToWav(rawBlob, 16000);
           // Use sourceSpeechLangRef (spoken language hint) — NEVER the UI display language.
           // 'auto' lets Whisper detect source language automatically.
           // Whisper's task="translate" always returns English text.
-          const res = await transcribeAudio(wavBlob, sourceSpeechLangRef.current);
+          const res = await transcribeAudio(rawBlob, sourceSpeechLangRef.current);
           const text = (res.transcript || '').trim();
 
           if (!text) {
@@ -287,7 +339,7 @@ export function useSpeech(currentLanguage = 'en', { sourceSpeechLanguage = 'auto
           // transcript is ALWAYS English (Whisper output). UI language does NOT affect this.
           setTranscript(text);
           // Surface low-confidence warning so user can verify OTP, UPI IDs, amounts
-          if (res.low_confidence && res.confidence_warning) {
+          if ((res.low_confidence || res.sensitive_review_required) && res.confidence_warning) {
             setTranscriptWarning(res.confidence_warning);
           } else {
             setTranscriptWarning(null);
@@ -335,60 +387,71 @@ export function useSpeech(currentLanguage = 'en', { sourceSpeechLanguage = 'auto
     }
   }, []);
 
-  const speak = useCallback((text, langCode = currentLanguage) => {
-    if (!('speechSynthesis' in window) || !text?.trim()) return;
-    window.speechSynthesis.cancel();
+  const speak = useCallback(async (text, langCode = currentLanguage) => {
+    if (!text?.trim()) return;
+    const requestId = ++speakRequestRef.current;
+    cancelSpeech();
+    setIsSpeaking(false);
     setTtsError(null);
 
-    const cfg = LANGUAGES.find((l) => l.code === langCode) || LANGUAGES[0];
-    const baseLang = (cfg.code || langCode || 'en').split('-')[0].toLowerCase();
-
-    if (!cfg.speechOut) {
-      setTtsError(`Voice playback is not supported for ${cfg.name} (${cfg.native}).`);
-      setIsSpeaking(false);
+    const cfg = LANGUAGES.find((language) => language.code === langCode);
+    if (!cfg) {
+      setTtsError(`Text-to-speech is not configured for language "${langCode}".`);
       return;
     }
 
-    const voices = window.speechSynthesis.getVoices();
-    const match = voices.find(
-      (v) =>
-        v.lang.toLowerCase() === cfg.bcp47.toLowerCase() ||
-        v.lang.toLowerCase().startsWith(baseLang + '-') ||
-        v.lang.toLowerCase() === baseLang
-    );
+    lastSpeechRef.current = { text, language: cfg.code };
+    try {
+      const voices = await loadBrowserVoices();
+      if (requestId !== speakRequestRef.current) return;
+      setAvailableVoices(voices);
 
-    // Do not silently fall back to English when a non-English UI language voice is missing
-    if (!match && voices.length > 0) {
-      setTtsError(
-        `No ${cfg.name} (${cfg.bcp47}) TTS voice is installed in this browser. Playback skipped instead of falling back to English.`
-      );
-      setIsSpeaking(false);
-      return;
+      let provider = providerStatusRef.current;
+      const browserVoice = getLanguageVoice(voices, cfg.code);
+      if (!browserVoice && provider.loading && providerRequestRef.current) {
+        provider = await providerRequestRef.current;
+      }
+      if (requestId !== speakRequestRef.current) return;
+
+      const azureVoice = browserVoice ? null : getProviderVoice(provider.voices, cfg.code);
+      if (!browserVoice && !(provider.azure_enabled && azureVoice)) {
+        const providerMessage = provider.error ? ` ${provider.error}` : '';
+        setTtsError(
+          `No matching ${cfg.name} (${cfg.bcp47}) voice is available in this browser or configured provider. English fallback is disabled.${providerMessage}`
+        );
+        return;
+      }
+
+      await speakText({
+        text,
+        language: cfg.code,
+        browserVoice,
+        azureVoice,
+        onSpeaking: setIsSpeaking
+      });
+    } catch (error) {
+      if (requestId === speakRequestRef.current) {
+        setIsSpeaking(false);
+        setTtsError(`Text-to-speech playback failed for ${cfg.name} (${cfg.bcp47}). ${error.message}`);
+      }
     }
-
-    const clean = text
-      .replace(/[\u{1F000}-\u{1FFFF}]/gu, '')
-      .replace(/[*_#`~[\]]/g, '');
-
-    const utt = new SpeechSynthesisUtterance(clean);
-    utt.lang = cfg.bcp47;
-    if (match) utt.voice = match;
-
-    utt.rate = 0.95;
-    utt.pitch = 1.0;
-    utt.onstart = () => setIsSpeaking(true);
-    utt.onend = () => setIsSpeaking(false);
-    utt.onerror = () => setIsSpeaking(false);
-
-    window.speechSynthesis.speak(utt);
   }, [currentLanguage]);
 
+  const retryTts = useCallback(async () => {
+    await refreshTtsProvider();
+    const voices = await loadBrowserVoices();
+    setAvailableVoices(voices);
+    const lastSpeech = lastSpeechRef.current;
+    if (lastSpeech) await speak(lastSpeech.text, lastSpeech.language);
+  }, [refreshTtsProvider, speak]);
+
   const stopSpeaking = useCallback(() => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      setIsSpeaking(false);
-    }
+    speakRequestRef.current += 1;
+    cancelSpeech();
+    setIsSpeaking(false);
   }, []);
+
+  const ttsAvailability = getTtsAvailability(currentLanguage, availableVoices, providerStatus);
 
   return {
     micState,
@@ -399,6 +462,8 @@ export function useSpeech(currentLanguage = 'en', { sourceSpeechLanguage = 'auto
     isSpeaking,
     ttsError,
     setTtsError,
+    ttsAvailability,
+    retryTts,
     transcript,
     transcriptWarning,
     setTranscript,

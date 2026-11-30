@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Mic, Volume2, Type, Check, Globe } from 'lucide-react';
+import { X, Mic, Type, Check, Globe } from 'lucide-react';
 import { LANGUAGES, getT } from '../utils/translations';
 
 export default function LanguageSelector({ isOpen, onClose, selectedLanguage, onSelectLanguage }) {
@@ -72,11 +72,6 @@ export default function LanguageSelector({ isOpen, onClose, selectedLanguage, on
                     {lang.speechIn && (
                       <span className="inline-flex items-center gap-1 text-cyan-400">
                         <Mic className="w-3 h-3" /> {t.langVoiceIn}
-                      </span>
-                    )}
-                    {lang.speechOut && (
-                      <span className="inline-flex items-center gap-1 text-purple-400">
-                        <Volume2 className="w-3 h-3" /> {t.langSpokenReply}
                       </span>
                     )}
                   </div>

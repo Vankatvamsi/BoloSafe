@@ -76,6 +76,29 @@ export async function getLanguages() {
   return await res.json();
 }
 
+export async function getTtsVoices() {
+  const res = await fetch(`${API_BASE}/tts/voices`);
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to check TTS voice availability.');
+  }
+  return await res.json();
+}
+
+export async function synthesizeTtsAudio(text, language, signal) {
+  const res = await fetch(`${API_BASE}/tts/synthesize`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, language }),
+    signal
+  });
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Speech synthesis failed.');
+  }
+  return await res.blob();
+}
+
 export async function getTranscribeStatus() {
   try {
     const res = await fetch(`${API_BASE}/transcribe/status`);
@@ -89,16 +112,24 @@ export async function getTranscribeStatus() {
 /**
  * Transcribe microphone audio to English text via local faster-whisper.
  *
- * @param {Blob} wavBlob        - 16 kHz mono PCM WAV blob from MediaRecorder + wavEncoder
+ * @param {Blob} audioBlob      - Original browser MediaRecorder audio (for example WebM/Opus)
  * @param {string} sourceLang   - Optional spoken language hint ('auto', 'hi', 'en', 'te', etc.).
  *                                This is the SOURCE speech language, NOT the UI display language.
  *                                Default 'auto' lets Whisper detect automatically.
  * @returns {Promise<object>}   - { transcript, transcription_output_language, detected_source_language,
  *                                  low_confidence, confidence_warning, task_used, ... }
  */
-export async function transcribeAudio(wavBlob, sourceLang = 'auto') {
+export async function transcribeAudio(audioBlob, sourceLang = 'auto') {
   const formData = new FormData();
-  formData.append('audio', wavBlob, 'recording.wav');
+  const mimeType = audioBlob.type.split(';')[0].toLowerCase();
+  const extension = {
+    'audio/webm': 'webm',
+    'audio/ogg': 'ogg',
+    'audio/mp4': 'mp4',
+    'audio/wav': 'wav',
+    'audio/x-wav': 'wav'
+  }[mimeType] || 'audio';
+  formData.append('audio', audioBlob, `recording.${extension}`);
   formData.append('source_language', sourceLang);
 
   const res = await fetch(`${API_BASE}/transcribe`, {

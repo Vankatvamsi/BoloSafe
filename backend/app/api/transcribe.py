@@ -10,18 +10,19 @@ Architecture:
   - transcriptionOutputLanguage: ALWAYS 'en' (English).
 
 Pipeline:
-  Microphone -> MediaRecorder -> 16 kHz Mono PCM WAV
+  Microphone -> MediaRecorder -> original browser audio container (WebM/Opus, WAV, etc.)
     -> POST /api/transcribe (source_language='auto')
-    -> faster-whisper (small, CPU int8)
+    -> PyAV decodes to 16 kHz mono PCM -> faster-whisper (small, CPU int8)
        - Non-English speech -> task="translate" -> English text
        - English speech     -> task="transcribe" -> verbatim English text
     -> JSON { transcript, transcription_output_language: "en", detected_source_language, ... }
 """
 
 import io
-import os
 import logging
-import tempfile
+import os
+import importlib.util
+import re
 import numpy as np
 
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException
@@ -29,7 +30,7 @@ from fastapi import APIRouter, UploadFile, File, Form, HTTPException
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Transcription"])
 
-WHISPER_MODEL_SIZE = "small"
+WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "small")
 
 _model = None
 _model_error = None
@@ -74,23 +75,24 @@ def _get_model():
 
 @router.get("/api/transcribe/status")
 async def transcribe_status():
-    """Check whether local Whisper speech-to-English transcription is ready."""
-    model, err = _get_model()
+    """Report Whisper installation state without loading/downloading the model."""
+    package_available = importlib.util.find_spec("faster_whisper") is not None
+    model_ready = _model is not None
     return {
-        "available": model is not None,
+        "available": package_available,
+        "ready": model_ready,
         "loading": _model_loading,
-        "engine": f"faster-whisper-{WHISPER_MODEL_SIZE} (local CPU int8)" if model else "unavailable",
+        "engine": f"faster-whisper-{WHISPER_MODEL_SIZE} (local CPU int8)",
         "mode": "local",
         "transcription_output_language": "en",
-        "error": err,
+        "error": None if package_available else "faster-whisper is not installed",
         "supported_source_languages": (
-            "auto, en, hi, te, ta, kn, bn, mr, gu, ml, pa, ur"
-            if model else "none"
+            "auto, en, hi, te, ta, kn, bn, mr, gu, ml, pa, or, as, ur, sa"
         ),
         "note": (
-            f"Local Whisper ({WHISPER_MODEL_SIZE}) ready. All speech is converted to English for analysis."
-            if model
-            else (err or "Local Whisper model is unavailable.")
+            f"Local Whisper ({WHISPER_MODEL_SIZE}) is installed. The model loads on the first recording."
+            if package_available
+            else "Local Whisper is unavailable because faster-whisper is not installed."
         ),
     }
 
@@ -107,13 +109,44 @@ _SOURCE_LANG_MAP = {
     "gu": "gu",
     "ml": "ml",
     "pa": "pa",
+    "or": "or",
+    "as": "as",
     "ur": "ur",
+    "sa": "sa",
 }
+
+
+def _decode_audio_with_av(audio_bytes: bytes) -> tuple[np.ndarray, float]:
+    import av
+
+    with av.open(io.BytesIO(audio_bytes)) as container:
+        if not container.streams.audio:
+            raise ValueError("Recording contains no audio stream.")
+
+        resampler = av.AudioResampler(format="fltp", layout="mono", rate=16000)
+        samples = []
+        for frame in container.decode(audio=0):
+            samples.extend(
+                output.to_ndarray().reshape(-1)
+                for output in resampler.resample(frame)
+            )
+        samples.extend(
+            output.to_ndarray().reshape(-1)
+            for output in resampler.resample(None)
+        )
+
+    if not samples:
+        raise ValueError("Recording contains no decodable audio samples.")
+
+    audio_array = np.concatenate(samples).astype(np.float32, copy=False)
+    if audio_array.size == 0:
+        raise ValueError("Recording contains no decodable audio samples.")
+    return audio_array, round(audio_array.size / 16000, 2)
 
 
 @router.post("/api/transcribe")
 async def transcribe_audio(
-    audio: UploadFile = File(..., description="16 kHz mono 16-bit PCM WAV audio file"),
+    audio: UploadFile = File(..., description="Browser-recorded audio (WebM/Opus, Ogg, MP4, or WAV)"),
     source_language: str = Form(
         default="auto",
         description="Optional spoken source language ('auto', 'hi', 'en', 'te', etc.). Never UI language.",
@@ -143,7 +176,6 @@ async def transcribe_audio(
 
     audio_array = None
     duration_s = 0.0
-    tmp_path = None
 
     try:
         try:
@@ -161,15 +193,23 @@ async def transcribe_audio(
                 ).astype(np.float32)
             duration_s = round(len(audio_array) / 16000, 2)
         except Exception as sf_err:
-            logger.warning(f"soundfile decode fallback ({sf_err}), using temp file")
-            audio_array = None
+            logger.info("soundfile could not decode recording; trying PyAV: %s", sf_err)
+            try:
+                audio_array, duration_s = _decode_audio_with_av(audio_bytes)
+            except Exception as decode_err:
+                logger.warning("PyAV could not decode uploaded recording: %s", decode_err)
+                raise HTTPException(
+                    status_code=415,
+                    detail="Could not decode this microphone recording. Please retry or use a browser that records WebM/Opus, Ogg, MP4, or WAV audio.",
+                ) from decode_err
 
-        if audio_array is None:
-            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
-                tmp.write(audio_bytes)
-                tmp_path = tmp.name
+        if audio_array.size == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="No audio samples were recorded. Please speak clearly and try again.",
+            )
 
-        input_arg = audio_array if audio_array is not None else tmp_path
+        input_arg = audio_array
 
         if whisper_src_lang == "en":
             # Explicit English speech: preserve exact English wording
@@ -226,11 +266,16 @@ async def transcribe_audio(
             or info.language_probability < 0.60
             or avg_logprob < -1.0
         )
+        sensitive_review_required = bool(
+            re.search(r"\b(?:otp|upi|pin|cvv|kyc|account|phone|amount)\b", english_text, re.I)
+            or re.search(r"https?://|www\.|[A-Za-z0-9.-]+\.[A-Za-z]{2,}", english_text)
+            or re.search(r"\b\d{6,}\b", english_text)
+        )
         confidence_warning = None
-        if low_confidence and english_text:
+        if (low_confidence or sensitive_review_required) and english_text:
             confidence_warning = (
-                "Audio or translation confidence is low. Please review OTP, UPI, KYC, URLs, "
-                "and amounts in the English text box before analyzing."
+                "Please carefully review any OTP, UPI ID, URL, phone number, account number, "
+                "PIN, and monetary amount in the text box before analyzing."
             )
 
         logger.info(
@@ -246,18 +291,14 @@ async def transcribe_audio(
             "language_probability": round(info.language_probability, 3),
             "task_used": task_used,
             "low_confidence": low_confidence,
+            "sensitive_review_required": sensitive_review_required,
             "confidence_warning": confidence_warning,
             "duration_seconds": duration_s,
             "engine": f"faster-whisper-{WHISPER_MODEL_SIZE} (local)",
         }
 
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error(f"Local Whisper transcription error: {exc}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Audio transcription failed: {exc}")
-
-    finally:
-        if tmp_path and os.path.exists(tmp_path):
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass

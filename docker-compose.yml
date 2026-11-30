@@ -11,6 +11,18 @@ services:
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - AI_PROVIDER=${AI_PROVIDER:-gemini}
+      - AZURE_SPEECH_KEY=${AZURE_SPEECH_KEY:-}
+      - AZURE_SPEECH_REGION=${AZURE_SPEECH_REGION:-}
+      - WHISPER_MODEL_SIZE=${WHISPER_MODEL_SIZE:-small}
+      - XDG_CACHE_HOME=/models
+    volumes:
+      - whisper-models:/models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
     networks:
       - bolosafe-network
 
@@ -23,12 +35,17 @@ services:
     ports:
       - "3000:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     environment:
       - VITE_BACKEND_URL=http://backend:8000
+      - DOCKER=1
     networks:
       - bolosafe-network
 
 networks:
   bolosafe-network:
     driver: bridge
+
+volumes:
+  whisper-models:

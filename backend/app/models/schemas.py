@@ -43,8 +43,8 @@ class LanguageInfo(BaseModel):
     name: str
     native_name: str
     speech_recognition: bool
-    text_to_speech: bool
-    voice_support_level: str  # "Full Voice Support", "Speech Synthesis Only", "Text Only"
+    text_to_speech: Optional[bool] = None
+    voice_support_level: str  # Runtime-detected browser/provider TTS availability
 
 class SafetyTipItem(BaseModel):
     id: str

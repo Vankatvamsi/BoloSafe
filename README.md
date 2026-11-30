@@ -21,7 +21,7 @@ With over 14 billion monthly UPI transactions in India, cybercriminals increasin
 ### 🎙️ A. AI Voice Assistant
 - **Prominent Voice Interaction:** One-tap microphone recording with animated waveform indicators.
 - **Natural Language Voice Consultation:** Ask questions like *"Mujhe ek KYC message aaya hai, kya ye fake hai?"* or *"Someone is asking for my OTP to verify my account. What should I do?"*.
-- **Spoken Audio Responses:** Uses browser text-to-speech to read answers aloud in plain, jargon-free speech.
+- **Spoken Audio Responses:** Uses a matching installed browser voice when available, or optional Azure Speech when configured. It never substitutes an English voice for a different selected language.
 - **Transcript Editing & Manual Fallback:** Live speech-to-text with editable text input for noisy environments.
 
 ### 📩 B. Suspicious Message Scanner
@@ -67,7 +67,7 @@ Full multilingual interface and threat dictionary covering:
 13. Urdu (`ur` - اردو)
 14. Sanskrit (`sa` - संस्कृतम्)
 
-*(Clear badges indicate which languages have full voice recognition/synthesis vs. text analysis fallback).*
+*(TTS voice availability is detected at runtime from installed browser voices and the configured provider; languages are not marked as TTS-capable in advance.)*
 
 ### 📊 G. Private Local Dashboard & Scan History
 - Stored exclusively in the user's browser `localStorage`—no central tracking.
@@ -87,6 +87,17 @@ docker compose up --build
 - **Frontend Application:** Open `http://localhost:3000` in your web browser.
 - **Backend API & Swagger Docs:** Available at `http://localhost:8000/docs`.
 - The application will immediately display the full BoloSafe main screen on port `3000`.
+
+### Optional multilingual TTS
+
+Browser TTS works only when the user's browser/OS reports a voice for the selected language. To enable the optional Azure Speech provider when no matching browser voice exists, create a Speech resource and set both values in the project `.env` before starting Docker:
+
+```env
+AZURE_SPEECH_KEY=your_speech_resource_key
+AZURE_SPEECH_REGION=your_resource_region
+```
+
+The key is passed only to the backend container; it is never bundled into the frontend. The backend discovers voices available in that Azure region and only offers a locale after it appears in the provider's voice list. Text sent to the TTS endpoint is sent to Azure only when these settings are present and a matching voice is found. Azure usage may incur charges and is subject to Microsoft's data handling and service terms. A language with no browser or configured Azure voice remains text-only; BoloSafe does not silently fall back to English. Sanskrit may remain unavailable unless the local browser/provider explicitly offers a matching voice.
 
 ---
 
@@ -118,6 +129,7 @@ Open `http://localhost:3000` in your browser.
 
 - **No paid API keys required:** BoloSafe is fully operational out-of-the-box.
 - The local Python cybersecurity detection engine deterministically parses messages, URLs, and payment patterns without external network calls.
+- **TTS is optional:** Browser voices are used when installed. Azure Speech is optional and requires `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION`; TTS text is sent to Azure only when configured and selected by availability.
 - **Optional AI Enhancement:** If you wish to enable Google Gemini or OpenAI for generative natural speech, copy `.env.example` to `.env` and add your key:
   ```env
   GEMINI_API_KEY=your_key_here
@@ -160,7 +172,8 @@ BoloSafe/
 │   │   ├── api/
 │   │   │   ├── analyze.py             # Message, URL & General query endpoints
 │   │   │   ├── safety.py              # Emergency & UPI scam knowledge base
-│   │   │   └── languages.py           # 14 languages endpoint
+│   │   │   ├── languages.py           # 14 languages endpoint
+│   │   │   └── tts.py                 # Optional Azure Speech voice discovery and synthesis
 │   │   ├── detection/
 │   │   │   ├── message_detector.py    # Explainable message cybersecurity engine
 │   │   │   ├── url_detector.py        # Structural URL & typosquatting detector
@@ -172,6 +185,7 @@ BoloSafe/
 │   │       └── schemas.py             # Pydantic data models
 │   ├── requirements.txt
 │   ├── tests_integration.py           # Automated test suite
+│   ├── tests_tts.py                   # TTS provider and no-fallback tests
 │   └── Dockerfile
 ├── frontend/
 │   ├── public/
@@ -186,14 +200,16 @@ BoloSafe/
 │   │   │   ├── UpiScamGuide.jsx       # Interactive UPI scam explorer
 │   │   │   ├── EmergencyGuidance.jsx  # 1930 Golden Hour emergency modal
 │   │   │   ├── Dashboard.jsx          # Local scan metrics & history table
-│   │   │   ├── LanguageSelector.jsx   # 14-language modal with voice badges
+│   │   │   ├── LanguageSelector.jsx   # 14-language modal with runtime TTS availability
 │   │   │   └── RiskBadge.jsx          # Color-coded animated risk chip
 │   │   ├── hooks/
-│   │   │   └── useSpeech.js           # Web Speech API (Recognition + Synthesis)
+│   │   │   └── useSpeech.js           # Local Whisper recording/transcription and multilingual TTS
 │   │   ├── services/
-│   │   │   └── api.js                 # Frontend API client
+│   │   │   ├── api.js                 # Frontend API client
+│   │   │   └── tts.js                 # Shared speech playback and cancellation
 │   │   ├── utils/
 │   │   │   ├── translations.js        # Multilingual UI strings & BCP-47 codes
+│   │   │   ├── tts.js                 # Locale matching and response chunking
 │   │   │   └── storage.js             # Sanitized local storage manager
 │   │   ├── App.jsx                    # Root view controller
 │   │   ├── main.jsx                   # React mounting

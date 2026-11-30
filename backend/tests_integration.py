@@ -76,6 +76,35 @@ def test_languages():
     assert data["total"] >= 14
     print("✓ Languages Endpoint OK. Total languages supported:", data["total"])
 
+def test_official_url():
+    res = client.post("/api/analyze/url", json={
+        "url": "https://www.onlinesbi.sbi",
+        "language": "en"
+    })
+    assert res.status_code == 200
+    data = res.json()
+    assert data["risk_level"] == "LOW RISK"
+    print("✓ Official Bank URL OK. Risk:", data["risk_level"])
+
+def test_normal_bank_notification():
+    res = client.post("/api/analyze/message", json={
+        "message": "Your SBI A/c XX1234 was credited with INR 2500.00. Available balance INR 18450.00.",
+        "language": "en"
+    })
+    assert res.status_code == 200
+    data = res.json()
+    assert data["risk_level"] == "LOW RISK"
+    print("✓ Normal Bank Notification OK. Risk:", data["risk_level"])
+
+def test_whisper_status_does_not_load_model():
+    res = client.get("/api/transcribe/status")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["mode"] == "local"
+    assert data["transcription_output_language"] == "en"
+    assert "supported_source_languages" in data
+    print("✓ Whisper status endpoint OK:", data["engine"])
+
 if __name__ == "__main__":
     test_health()
     test_analyze_message_kyc()
@@ -84,4 +113,7 @@ if __name__ == "__main__":
     test_general_query()
     test_safety_emergency()
     test_languages()
+    test_official_url()
+    test_normal_bank_notification()
+    test_whisper_status_does_not_load_model()
     print("\nALL FASTAPI INTEGRATION TESTS PASSED (100% SUCCESS)!")

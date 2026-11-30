@@ -21,6 +21,8 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab }) {
     isProcessing,
     isSpeaking,
     ttsError,
+    ttsAvailability,
+    retryTts,
     transcript,
     transcriptWarning,
     setTranscript,
@@ -296,7 +298,13 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab }) {
         {ttsError && (
           <div className="mx-6 mt-3 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/40 flex items-start gap-2.5 text-xs text-amber-200">
             <VolumeX className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
-            <span>{ttsError}</span>
+            <span className="flex-1">{ttsError}</span>
+            <button
+              onClick={retryTts}
+              className="text-[10px] font-bold px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-white shrink-0"
+            >
+              {t.retryVoice}
+            </button>
           </div>
         )}
 
@@ -482,12 +490,31 @@ export default function VoiceAssistant({ currentLanguage, onSwitchTab }) {
                 <option value="gu">Gujarati (ગુજરાતી)</option>
                 <option value="ml">Malayalam (മലയാളം)</option>
                 <option value="pa">Punjabi (ਪੰਜਾਬੀ)</option>
+                <option value="or">Odia (ଓଡ଼ିଆ)</option>
+                <option value="as">Assamese (অসমীয়া)</option>
+                <option value="ur">Urdu (اردو)</option>
+                <option value="sa">Sanskrit (संस्कृतम्)</option>
               </select>
               <span className="text-slate-500">{t.toEnglishHint}</span>
             </div>
             <span className="text-[11px] text-slate-500">
               {t.aiResponseInLabel} {langObj.native}
             </span>
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-3 text-[11px]" aria-live="polite">
+            <span className="text-slate-400">
+              {t.ttsStatusLabel}: {ttsAvailability.state === 'checking'
+                ? t.ttsChecking
+                : ttsAvailability.state === 'available'
+                ? `${ttsAvailability.provider === 'azure' ? t.ttsAzureReady : t.ttsBrowserReady} (${ttsAvailability.locale})`
+                : `${langObj.name} (${langObj.bcp47}): ${t.ttsUnavailable}${ttsAvailability.providerError ? ` ${ttsAvailability.providerError}` : ''}`}
+            </span>
+            <button
+              onClick={retryTts}
+              className="text-[10px] font-bold px-2.5 py-1 rounded bg-white/5 hover:bg-white/10 text-cyan-300 shrink-0"
+            >
+              {t.retryVoice}
+            </button>
           </div>
 
         </div>

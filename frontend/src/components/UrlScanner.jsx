@@ -8,7 +8,7 @@ import RiskBadge from './RiskBadge';
 
 export default function UrlScanner({ currentLanguage, onScanComplete }) {
   const t = getT(currentLanguage);
-  const { speak, ttsError } = useSpeech(currentLanguage);
+  const { speak, ttsError, retryTts } = useSpeech(currentLanguage);
 
   const [urlInput, setUrlInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -125,8 +125,9 @@ export default function UrlScanner({ currentLanguage, onScanComplete }) {
         <div className="p-6 sm:p-8 rounded-3xl bg-navy-900 border border-white/10 shadow-2xl space-y-6 animate-slide-up">
 
           {ttsError && (
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs text-amber-200">
-              {ttsError}
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs text-amber-200 flex items-center justify-between gap-3">
+              <span>{ttsError}</span>
+              <button onClick={retryTts} className="font-bold text-white shrink-0">{t.retryVoice}</button>
             </div>
           )}
 
